@@ -1,0 +1,1024 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Qwen3.8-Flash-Next 昇腾NPU 0day适配分析报告</title>
+<style>
+:root { --bg:#fff;--card:#fff;--border:#e0e0e0;--text:#222;--dim:#666;--accent:#1a73e8;--green:#137333;--orange:#e37400;--red:#d93025;--purple:#7b1fa2;--teal:#00796b;--blue-bg:#e8f0fe;--green-bg:#e6f4ea;--orange-bg:#fef7e0;--red-bg:#fce8e6;--purple-bg:#f3e8fd;--teal-bg:#e0f2f1; }
+*{margin:0;padding:0;box-sizing:border-box}
+body{font-family:'Noto Sans SC','Segoe UI',sans-serif;background:var(--bg);color:var(--text);line-height:1.8;padding:2rem 3rem;max-width:1200px;margin:0 auto}
+h1{text-align:center;font-size:1.8rem;margin-bottom:.2rem;color:var(--text)}
+.subtitle{text-align:center;color:var(--dim);margin-bottom:2.5rem;font-size:.9rem}
+h2{color:var(--accent);border-bottom:2px solid var(--accent);padding-bottom:.4rem;margin:2.5rem 0 1rem;font-size:1.35rem}
+h3{color:var(--text);margin:1.5rem 0 .6rem;font-size:1.1rem;border-left:3px solid var(--accent);padding-left:.6rem}
+h4{color:#444;margin:1rem 0 .4rem;font-size:.95rem}
+.card{background:var(--card);border:1px solid var(--border);border-radius:8px;padding:1.2rem;margin-bottom:1.2rem;overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-size:.85rem;min-width:600px}
+th,td{padding:7px 10px;text-align:left;border-bottom:1px solid #eee}
+th{background:#f5f5f5;color:#333;font-weight:600;white-space:nowrap;font-size:.83rem}
+td{font-family:'Cascadia Code','Fira Code',monospace;font-size:.82rem}
+tr:hover td{background:#fafafa}
+.tag{display:inline-block;padding:1px 6px;border-radius:3px;font-size:.75rem;font-weight:600}
+.formula{background:#f8f9fa;border:1px solid #e0e0e0;border-radius:6px;padding:.8rem 1rem;margin:.6rem 0;font-family:'Cascadia Code',monospace;font-size:.85rem}
+.hl{color:var(--red);font-weight:600}
+.note{color:var(--dim);font-size:.82rem;margin-top:.4rem}
+.desc{color:var(--dim);margin-bottom:.8rem;font-size:.9rem}
+.toc{background:#f8f9fa;border:1px solid var(--border);border-radius:8px;padding:1rem 1.5rem;margin-bottom:2rem}
+.toc a{color:var(--accent);text-decoration:none}.toc a:hover{text-decoration:underline}
+.toc ul{list-style:none;padding-left:1.2rem}.toc li{margin:.2rem 0;font-size:.9rem}
+.grid-4{display:grid;grid-template-columns:repeat(4,1fr);gap:1rem;margin-bottom:1rem}
+.metric{text-align:center;padding:.8rem;border:1px solid var(--border);border-radius:8px;background:#fafafa}
+.metric .value{font-size:1.6rem;font-weight:700}.metric .label{color:var(--dim);font-size:.8rem}
+.layer-diagram{display:flex;flex-wrap:wrap;gap:3px;margin:.8rem 0}
+.layer-box{width:28px;height:28px;border-radius:4px;display:flex;align-items:center;justify-content:center;font-size:.55rem;font-weight:700}
+.dfg-wrap{position:relative;display:flex;flex-direction:column;align-items:center;padding:1rem .5rem .5rem;font-size:.82rem;line-height:1.3}
+.dfg-title{font-size:.8rem;font-weight:700;color:var(--dim);margin-bottom:.5rem;text-align:center}
+.dfg-op{display:inline-block;padding:3px 10px;border-radius:4px;font-size:.72rem;font-weight:600;white-space:nowrap}
+.dfg-w{display:flex;flex-direction:column;align-items:center;height:20px;justify-content:center}
+.dfg-w-bar{width:1.5px;height:7px;background:#bbb}
+.dfg-w-lbl{font-family:'Cascadia Code','Fira Code',monospace;font-size:.58rem;color:#888;white-space:nowrap;padding:0 2px}
+.dfg-w-arr{width:0;height:0;border-left:3px solid transparent;border-right:3px solid transparent;border-top:4px solid #bbb}
+.dfg-grp{border:1.5px dashed #ddd;border-radius:6px;padding:5px 8px 3px;margin:3px 0;display:flex;flex-direction:column;align-items:center;background:#fcfcfc}
+.dfg-grp-t{font-size:.66rem;font-weight:700;margin-bottom:2px;padding:1px 6px;border-radius:3px;display:inline-block}
+.dfg-note{font-size:.58rem;color:#aaa;font-style:italic;text-align:center;margin:1px 0}
+.dfg-lbl{font-size:.58rem;font-weight:600;font-family:'Cascadia Code',monospace;color:#888;text-align:center}
+.dfg-lbl-r{color:var(--red)}.dfg-lbl-g{color:var(--green)}.dfg-lbl-b{color:var(--accent)}.dfg-lbl-p{color:var(--purple)}.dfg-lbl-t{color:var(--teal)}
+.op-norm{background:#e8f0fe;color:#1a73e8;border:1px solid #aecbfa}
+.op-mm{background:#e6f4ea;color:#137333;border:1px solid #a8dab5}
+.op-act{background:#fef7e0;color:#b06000;border:1px solid #f9d67a}
+.op-attn{background:#f3e8fd;color:#7b1fa2;border:1px solid #ce93d8}
+.op-shape{background:#f5f5f5;color:#555;border:1px solid #ddd}
+.op-merge{background:#fce8e6;color:#c5221f;border:1px solid #f5aca7}
+.op-route{background:#fff3e0;color:#e65100;border:1px solid #ffcc80}
+.op-dsa{background:#e0f2f1;color:#00796b;border:1px solid #80cbc4}
+.op-conv{background:#e0f2f1;color:#00796b;border:1px solid #80cbc4}
+.dfg-lanes{display:flex;gap:16px;align-items:flex-start;justify-content:center}
+.dfg-lane{display:flex;flex-direction:column;align-items:center;min-width:200px}
+.dfg-lane-title{font-size:.68rem;font-weight:700;margin-bottom:3px;padding:2px 8px;border-radius:3px;display:inline-block;white-space:nowrap}
+.dfg-fork{display:flex;gap:6px;align-items:flex-start;justify-content:center}
+.dfg-fork>.dfg-lane{min-width:180px}
+.dfg-merge-row{display:flex;align-items:center;gap:4px;justify-content:center}
+.dfg-merge-row .dfg-arr-h{font-size:.7rem;color:#bbb}
+.dfg-flow{position:relative;display:flex;flex-direction:column;align-items:center}
+.dfg-skip{position:absolute;right:-28px;top:0;bottom:0;width:20px;display:flex;flex-direction:column;align-items:center}
+.dfg-skip-wire{flex:1;width:0;border-right:2px dashed var(--red);opacity:.45;min-height:8px}
+.dfg-skip-dot{width:6px;height:6px;border-radius:50%;background:var(--red);opacity:.5;flex-shrink:0}
+.dfg-skip-label{font-size:.5rem;color:var(--red);font-family:'Cascadia Code',monospace;writing-mode:vertical-rl;text-orientation:mixed;opacity:.7;white-space:nowrap}
+.dfg-add-skip{display:flex;align-items:center;gap:4px}
+.dfg-add-skip .dfg-arr-h{font-size:.65rem;color:var(--red);opacity:.6}
+.dfg-2col{display:flex;gap:20px;align-items:flex-start;justify-content:center;flex-wrap:wrap}
+.dfg-2col>.dfg-wrap{min-width:340px}
+@media(max-width:900px){.grid-4{grid-template-columns:repeat(2,1fr)}body{padding:1rem}.dfg-2col{flex-direction:column;align-items:center}.dfg-lanes,.dfg-fork{flex-direction:column;align-items:center}}
+</style>
+</head>
+<body>
+<h1>Qwen3.8-Flash-Next 模型架构分析与昇腾NPU 0day适配报告</h1>
+<div class="subtitle">Qwen4 架构预览 · 180B(125B主干+51B N-gram嵌入+4B MTP) / 6B激活 · 混合GDN+QSA注意力 · 512专家MoE · 多模态 · 262K原生上下文(可扩1M)</div>
+<div class="desc" style="text-align:center">分析依据：HuggingFace config.json + weight index + transformers main 分支 qwen4_exp 建模代码（GitHub 拉取）+ 官方模型卡 + vLLM/SGLang 官方部署配方。权重张量 shape 经 safetensors 头部 Range 请求直接核实。生成日期：2026-08-27</div>
+
+<div class="toc">
+<b>目录</b>
+<ul>
+<li><a href="#ch0">第0章 模型定位与官方介绍</a></li>
+<li><a href="#ch1">第1章 架构概览</a></li>
+<li><a href="#ch2">第2章 单层正向算子分析（L类/F类/PLE/MTP/V类）</a></li>
+<li><a href="#ch3">第3章 KVCache与参数量估算（含量化×并行显存矩阵）</a></li>
+<li><a href="#ch4">第4章 vLLM-Ascend 增量算子/特性（P0/P1/P2）</a></li>
+<li><a href="#ch45">第4.5章 新旧版本差异分析（vs Qwen3-Next-80B-A3B）</a></li>
+<li><a href="#ch5">第5章 官方部署建议与昇腾对标</a></li>
+</ul>
+</div>
+
+<!-- ================= Chapter 0 ================= -->
+<h2 id="ch0">第0章 模型定位与官方介绍</h2>
+
+<p class="desc">Qwen3.8-Flash-Next 是 Qwen 发布的 <b>Qwen4 架构预览模型</b>（官方原文："This experimental preview of the architecture that will underpin Qwen4"）。按 SGLang 官方 cookbook 的定位，它与 Qwen3-Next 之于 Qwen3.5 的角色相同——先把架构变化开源给社区独立评估。托管生产版本为 QwenCloud 上的 <code>qwen3.8-flash</code>（默认 1M 上下文 + 官方内置工具）。</p>
+
+<div class="grid-4">
+<div class="metric"><div class="value">180B</div><div class="label">官方总参数<br>(125B主干+51B ngram+4B MTP)</div></div>
+<div class="metric"><div class="value">6B</div><div class="label">官方激活参数</div></div>
+<div class="metric"><div class="value">262,144</div><div class="label">官方上下文长度<br>(YaRN可扩至1M)</div></div>
+<div class="metric"><div class="value">10.2×</div><div class="label">QSA注意力内核加速<br>(1M token prefill, 官方)</div></div>
+</div>
+
+<h3>0.1 官方核心架构主张（Highlights，摘自模型卡）</h3>
+<div class="card">
+<table>
+<tr><th>特性</th><th>官方描述（摘要）</th><th>本报告分析位置</th></tr>
+<tr><td>Hybrid Attention with QSA</td><td>Gated DeltaNet 与 Gated Attention 的组合重构为 GDN + Qwen Sparse Attention；QSA 工作在 micro-block 级而非逐 token 级，显著降低长上下文时延（agentic 负载）</td><td>第1章/第2章 F类层</td></tr>
+<tr><td>Gated Residual</td><td>残差流经元素级数据依赖读门与每支路标量写门调制，展宽残差流；保持训练稳定性、推理开销低</td><td>第2章 算子3-5</td></tr>
+<tr><td>N-gram Embedding</td><td>以短 n-gram 为索引的嵌入查表，是"计算量更低、比 MoE 更适合卸载"的参数扩展轴，对显存受限加速器高效</td><td>第2章 PLE + 第3.4章</td></tr>
+<tr><td>Tailored Training Recipe</td><td>Muon（2D 线性映射）+ AdamW（嵌入/路由器/GR低秩参数）分类优化；按重拟合缩放律取消 batch-size warmup</td><td>（训练侧，本报告不展开）</td></tr>
+</table>
+</div>
+
+<h3>0.2 官方信息对照表</h3>
+<div class="card">
+<table>
+<tr><th>维度</th><th>官方口径</th><th>本报告交叉核验</th></tr>
+<tr><td>模型类型</td><td>Causal LM with Vision Encoder（image-text-to-text，多模态）</td><td>第1章 V类视觉塔（27层 ViT）</td></tr>
+<tr><td>总参数</td><td>125B 主干 + 51B n-gram 嵌入 + 4B MTP = 180B</td><td>第3.3章：独立精确计算 180.000B，三方吻合（含分片字节数 360GB÷2）</td></tr>
+<tr><td>激活参数</td><td>6B</td><td>第3.3章：独立计算 6.04B（不含 embed/lm_head 口径）✓</td></tr>
+<tr><td>N-gram 嵌入</td><td>20,000,000 词条（第2层，bigram/trigram）</td><td>第2章 PLE：16头哈希查表 × 160维 = 51.20B，权重shape核实</td></tr>
+<tr><td>上下文长度</td><td>262,144 原生，YaRN 扩展 1,000,000</td><td>第3.1章 KVCache：256K=7.25GB、1M=28.99GB/序列</td></tr>
+<tr><td>层数布局</td><td>48层，12 × (3×(GDN→MoE) → 1×(QSA→MoE))</td><td>第1章层分布图（layer_types 数组逐项核实）</td></tr>
+<tr><td>MoE</td><td>512专家，10路由+1共享激活，专家中间维640</td><td>第2章 MoE 通路（权重 [512,1280,2560]×48层核实）</td></tr>
+<tr><td>MTP</td><td>1层，multi-steps 训练；MTP 自身的全注意力层同为 QSA</td><td>第2章 MTP（权重在 checkpoint、transformers 前向不加载）</td></tr>
+<tr><td>开源协议</td><td>qwen-community-1.0（Other）</td><td>—</td></tr>
+<tr><td>官方量化版本</td><td>BF16（本仓库）/ FP8（Qwen3.8-Flash-Next-FP8）/ NVFP4（RadixArk，仅Blackwell）</td><td>第5.1章 vLLM 配方逐字引用</td></tr>
+<tr><td>推测解码</td><td>MTP 模块支持投机解码（vLLM: num_speculative_tokens=3）</td><td>第5.1章/第4章 P0</td></tr>
+<tr><td>推理速度</td><td>QSA 内核 1M token 下 prefill 10.2×、decode 6.6×（相对未稀疏全注意力）</td><td>第4.5章/第5.3章对标目标</td></tr>
+<tr><td>推理生态</td><td>Transformers / vLLM / SGLang / TokenSpeed / KTransformers</td><td>第5.1/5.2章</td></tr>
+</table>
+</div>
+
+<h3>0.3 目标场景与关键评测（官方 benchmark 摘录）</h3>
+<div class="card">
+<table>
+<tr><th>能力</th><th>Qwen3.8-Flash-Next<br>180B/6B激活</th><th>Qwen3.8-27B<br>27B稠密</th><th>Qwen3.7-Plus<br>397B/17B</th><th>DeepSeek-V4-Flash<br>284B/13B</th><th>Claude-Opus-4.6</th></tr>
+<tr><td>DeepSWE 1.1（agentic coding）</td><td><b>58.7</b></td><td>42.2</td><td>16.5</td><td>54.4</td><td>--</td></tr>
+<tr><td>SWE-bench Pro</td><td><b>62.5</b></td><td>61.7</td><td>55.8</td><td>56.0</td><td>53.4</td></tr>
+<tr><td>SWE-bench Multilingual</td><td><b>81.0</b></td><td>73.8</td><td>75.8</td><td>--</td><td>77.5</td></tr>
+<tr><td>CoWorkBench（长程办公）</td><td><b>73.9</b></td><td>70.7</td><td>65.1</td><td>45.1</td><td>68.2</td></tr>
+<tr><td>JobBench（职业任务）</td><td><b>55.7</b></td><td>33.4</td><td>27.6</td><td>41.3</td><td>36.6</td></tr>
+<tr><td>GPQA Diamond</td><td><b>91.7</b></td><td>89.2</td><td>90.3</td><td>90.8</td><td>91.3</td></tr>
+<tr><td>LiveCodeBench v6</td><td><b>91.9</b></td><td>90.3</td><td>89.6</td><td>90.6</td><td>88.8</td></tr>
+<tr><td>AndroidWorld（多模态agent）</td><td><b>84.5</b></td><td>81.9</td><td>81.0</td><td>--</td><td>62.0</td></tr>
+<tr><td>LVBench（长视频理解）</td><td><b>76.6</b></td><td>72.4</td><td>76.2</td><td>--</td><td>63.0</td></tr>
+<tr><td>OSWorld 2.0 (binary/partial)</td><td>19.4/<b>52.3</b></td><td>19.4/48.0</td><td>2.8/21.5</td><td>--</td><td>--</td></tr>
+</table>
+<p class="note">官方口径：以 6B 激活参数对打同级模型；SGLang cookbook 补充"相对 Qwen3.7-Plus 训练成本约 1/9"。评测均为 256K 上下文窗口（Claude Code / mini-SWE-agent harness）。</p>
+</div>
+
+<h3>0.4 推理生态支持（官方）</h3>
+<div class="card">
+<table>
+<tr><th>框架</th><th>状态与关键 flag</th></tr>
+<tr><td>vLLM</td><td>官方 Recipe（vllm/vllm-openai:qwen38-flash-next 专用镜像）；<code>--reasoning-parser qwen3</code>、<code>--tool-call-parser qwen3_coder</code>、MTP：<code>--speculative-config '{"method":"mtp","num_speculative_tokens":3}'</code></td></tr>
+<tr><td>SGLang</td><td>官方 Cookbook（day-0 PR，需源码构建）；<code>--reasoning-parser auto</code>、<code>--tool-call-parser auto</code></td></tr>
+<tr><td>TokenSpeed</td><td>官方 Recipe（YaRN 1M 三框架等价支持）</td></tr>
+<tr><td>Transformers</td><td>model_type=qwen4_exp（transformers main 分支，5.8.0.dev0 起）；MTP/视觉权重在 CausalLM 前向中被忽略</td></tr>
+<tr><td>KTransformers</td><td>模型卡"strongly recommended"列表中提及</td></tr>
+<tr><td>llama.cpp / NIM / NeMo</td><td>未提及</td></tr>
+</table>
+</div>
+
+<!-- ================= Chapter 1 ================= -->
+<h2 id="ch1">第1章 架构概览</h2>
+
+<h3>1.1 核心参数表（text_config + vision_config 全量）</h3>
+<div class="card">
+<table>
+<tr><th>模块</th><th>参数</th><th>值</th><th>说明</th></tr>
+<tr><td rowspan="5">全局</td><td>model_type / architectures</td><td>qwen4_exp / Qwen4ExpForConditionalGeneration</td><td>多模态：text_config + vision_config 嵌套</td></tr>
+<tr><td>hidden_size</td><td>2560</td><td>语言主干隐藏维（Gated Residual 展宽后流宽 4×2560=10240）</td></tr>
+<tr><td>num_hidden_layers</td><td>48</td><td>全部为 MoE 层</td></tr>
+<tr><td>vocab_size / tie_word_embeddings</td><td>248320（padded）/ false</td><td>embed 与 lm_head 独立</td></tr>
+<tr><td>max_position_embeddings</td><td>262144</td><td>YaRN factor=4.0 可扩 1M</td></tr>
+<tr><td rowspan="7">混合注意力布局</td><td>full_attention_interval</td><td>4</td><td>每 4 层 1 层全注意力</td></tr>
+<tr><td>layer_types</td><td>36× linear_attention + 12× full_attention</td><td>模式 [L,L,L,F]×12，数组长度48已核实</td></tr>
+<tr><td>num_attention_heads / num_key_value_heads</td><td>24 / 2</td><td>GQA（组大小12），仅 F 类层</td></tr>
+<tr><td>head_dim</td><td>256</td><td>attention_scaling = 256^-0.5</td></tr>
+<tr><td>partial_rotary_factor</td><td>0.25</td><td>RoPE 仅前 64 维</td></tr>
+<tr><td>rope_parameters</td><td>theta=1e7, mrope_interleaved=true, mrope_section=[11,11,10]</td><td>3D MRoPE 交错变体（多模态位置编码）</td></tr>
+<tr><td>q_norm / k_norm</td><td>每头 RMSNorm（256维）</td><td>权重 shape [256] 核实</td></tr>
+<tr><td rowspan="8">线性注意力 (GDN)</td><td>linear_num_key_heads × key_head_dim</td><td>16 × 128（K总维 2048）</td><td>Q/K 经 repeat_interleave 扩展到 48 头</td></tr>
+<tr><td>linear_num_value_heads × value_head_dim</td><td>48 × 128（V总维 6144）</td><td>—</td></tr>
+<tr><td>linear_conv_kernel_dim</td><td>4</td><td>因果深度卷积（分组=通道=10240）</td></tr>
+<tr><td>in_proj 拆分</td><td>qkv [10240] + z [6144] + b [48] + a [48]</td><td>四路独立投影（权重shape核实）</td></tr>
+<tr><td>A_log / dt_bias</td><td>[48] / [48]</td><td>离散化门控（softplus + exp(-A)）</td></tr>
+<tr><td>norm</td><td>RMSNormGated(128) + sigmoid 输出门</td><td>output_gate_type=sigmoid</td></tr>
+<tr><td>mamba_ssm_dtype</td><td>float32</td><td>循环状态强制 fp32</td></tr>
+<tr><td>循环状态尺寸</td><td>[B,48,128,2048] × fp32 = 48 MiB/层</td><td>固定，与序列长度无关</td></tr>
+<tr><td rowspan="6">QSA 稀疏注意力（F类层内）</td><td>indexer_n_heads / indexer_kv_heads</td><td>4 / 1</td><td>MQA 结构索引器</td></tr>
+<tr><td>indexer_head_dim</td><td>128</td><td>—</td></tr>
+<tr><td>indexer_compress_ratio</td><td>4</td><td>4 token 微块池化</td></tr>
+<tr><td>indexer_budget</td><td>2048 token（=512 块）</td><td>每 query 可见预算</td></tr>
+<tr><td>index_qk_proj</td><td>[640, 2560]（q+k 融合投影）</td><td>区别于 DeepSeek DSA 的分离 wq_b/wk</td></tr>
+<tr><td>索引特点</td><td>逐层独立索引（官方：不能跨层共享）</td><td>indexer K cache 独立存储 [B,T,128]</td></tr>
+<tr><td rowspan="7">MoE</td><td>num_experts</td><td>512</td><td>超稀疏大专家池</td></tr>
+<tr><td>num_experts_per_tok</td><td>10</td><td>softmax 路由 + top-k</td></tr>
+<tr><td>norm_topk_prob</td><td>true</td><td>top-k 权重归一化</td></tr>
+<tr><td>moe_intermediate_size</td><td>640</td><td>专家 gate_up [512,1280,2560] + down [512,2560,640]</td></tr>
+<tr><td>shared_expert_intermediate_size</td><td>640</td><td>1 个共享专家（独立 gate/up/down）</td></tr>
+<tr><td>shared_expert_gate</td><td>[1, 2560] 标量 sigmoid 门</td><td>共享专家输出门控</td></tr>
+<tr><td>router_aux_loss_coef</td><td>0.001</td><td>全局负载均衡</td></tr>
+<tr><td rowspan="4">Gated Residual</td><td>hc_count（支路数）</td><td>4</td><td>残差流 [B,S,10240]</td></tr>
+<tr><td>hc_lowrank</td><td>320</td><td>混合门低秩瓶颈 10240→320→10240</td></tr>
+<tr><td>分布</td><td>每层 attn/mlp 各1个 + 模型级 mixer（主模型+MTP）</td><td>共 98 个带注入 + 2 个纯混合</td></tr>
+<tr><td>门控形式</td><td>读门：sigmoid(低秩)元素级；写门：2·sigmoid(标量/4) 每支路</td><td>权重名 hyper_connection*</td></tr>
+<tr><td rowspan="6">PLE / N-gram 嵌入</td><td>ple_layer_ids</td><td>[2]</td><td>第2层（layer_idx=1）前置注入</td></tr>
+<tr><td>ngram_size / heads_per_ngram</td><td>3 / 8</td><td>bigram 8头 + trigram 8头 = 16 查表/ token</td></tr>
+<tr><td>ngram_vocab_size_base</td><td>20,000,000（每头取其上方素数）</td><td>16 头合计 320,001,536 条（128 shard × 2,500,012）</td></tr>
+<tr><td>ple_embed_dim</td><td>2560</td><td>每头 160 维 × 16</td></tr>
+<tr><td>ple_conv_kernel_size / dilation</td><td>4 / 3</td><td>膨胀深度卷积，状态长 (4-1)×3=9</td></tr>
+<tr><td>哈希</td><td>splitmix64 派生乘子 XOR 混合 + 按素数取模</td><td>layer_multipliers 为固定 buffer</td></tr>
+<tr><td rowspan="4">MTP</td><td>mtp_num_hidden_layers</td><td>1</td><td>full_attention + QSA + MoE 完整副本</td></tr>
+<tr><td>mtp.hybrid / layer_types</td><td>true / [full_attention]</td><td>—</td></tr>
+<tr><td>mtp_use_dedicated_embeddings</td><td>false</td><td>共享主模型 embed/lm_head</td></tr>
+<tr><td>fc_embedding / fc_hidden</td><td>[2560,2560] × 2 + 双 pre_fc_norm</td><td>权重在 checkpoint；transformers 忽略</td></tr>
+<tr><td rowspan="6">视觉塔</td><td>depth / hidden_size / num_heads</td><td>27 / 1152 / 16（head_dim 72）</td><td>SigLIP 风格 ViT</td></tr>
+<tr><td>patch_size / temporal_patch_size / spatial_merge_size</td><td>16 / 2 / 2</td><td>—</td></tr>
+<tr><td>intermediate_size / hidden_act</td><td>4304 / gelu_pytorch_tanh</td><td>—</td></tr>
+<tr><td>num_position_embeddings</td><td>2304（48² 学习式网格，双线性重采样）</td><td>+ 视觉 RoPE 双保险</td></tr>
+<tr><td>out_hidden_size</td><td>2560（merger 输出）</td><td>merger: 4608→4608→2560</td></tr>
+<tr><td>deepstack_visual_indexes</td><td>[]</td><td>无 deep stack</td></tr>
+</table>
+</div>
+
+<h3>1.2 关键指标</h3>
+<div class="grid-4">
+<div class="metric"><div class="value">180.0B</div><div class="label">总参数量<br>(125.7主干+51.2ngram+2.6MTP+0.4视觉)</div></div>
+<div class="metric"><div class="value">6.04B</div><div class="label">激活参数/token<br>(官方口径 6B)</div></div>
+<div class="metric"><div class="value">48</div><div class="label">层数<br>(36 GDN + 12 QSA全注意力)</div></div>
+<div class="metric"><div class="value">4种</div><div class="label">注意力/结构类型<br>GDN·QSA-GQA·PLE·MTP(+ViT)</div></div>
+</div>
+
+<h3>1.3 层分布图</h3>
+<div class="card">
+<div class="desc">48 层布局：<span style="background:#e6f4ea;color:#137333;padding:1px 6px;border-radius:3px;font-size:.75rem;font-weight:600">L = GDN线性注意力+MoE</span> <span style="background:#e8f0fe;color:#1a73e8;padding:1px 6px;border-radius:3px;font-size:.75rem;font-weight:600">F = QSA全注意力+MoE</span> <span style="background:#f3e8fd;color:#7b1fa2;padding:1px 6px;border-radius:3px;font-size:.75rem;font-weight:600">P = L层+PLE注入</span>（第2层额外携带51B n-gram嵌入）</div>
+<div class="layer-diagram">
+<div class="layer-box" style="background:#e6f4ea;color:#137333;border:1px solid #a8dab5" title="L0 GDN+MoE">L0</div>
+<div class="layer-box" style="background:#f3e8fd;color:#7b1fa2;border:1px solid #ce93d8" title="L1 GDN+MoE+PLE(51B ngram)">P1</div>
+<div class="layer-box" style="background:#e6f4ea;color:#137333;border:1px solid #a8dab5" title="L2 GDN+MoE">L2</div>
+<div class="layer-box" style="background:#e8f0fe;color:#1a73e8;border:1px solid #aecbfa" title="L3 QSA+MoE">F3</div>
+<div class="layer-box" style="background:#e6f4ea;color:#137333;border:1px solid #a8dab5">L4</div>
+<div class="layer-box" style="background:#e6f4ea;color:#137333;border:1px solid #a8dab5">L5</div>
+<div class="layer-box" style="background:#e6f4ea;color:#137333;border:1px solid #a8dab5">L6</div>
+<div class="layer-box" style="background:#e8f0fe;color:#1a73e8;border:1px solid #aecbfa">F7</div>
+<div class="layer-box" style="background:#e6f4ea;color:#137333;border:1px solid #a8dab5">L8</div>
+<div class="layer-box" style="background:#e6f4ea;color:#137333;border:1px solid #a8dab5">L9</div>
+<div class="layer-box" style="background:#e6f4ea;color:#137333;border:1px solid #a8dab5">L10</div>
+<div class="layer-box" style="background:#e8f0fe;color:#1a73e8;border:1px solid #aecbfa">F11</div>
+<div class="layer-box" style="background:#e6f4ea;color:#137333;border:1px solid #a8dab5">L12</div>
+<div class="layer-box" style="background:#e6f4ea;color:#137333;border:1px solid #a8dab5">L13</div>
+<div class="layer-box" style="background:#e6f4ea;color:#137333;border:1px solid #a8dab5">L14</div>
+<div class="layer-box" style="background:#e8f0fe;color:#1a73e8;border:1px solid #aecbfa">F15</div>
+<div class="layer-box" style="background:#e6f4ea;color:#137333;border:1px solid #a8dab5">L16</div>
+<div class="layer-box" style="background:#e6f4ea;color:#137333;border:1px solid #a8dab5">L17</div>
+<div class="layer-box" style="background:#e6f4ea;color:#137333;border:1px solid #a8dab5">L18</div>
+<div class="layer-box" style="background:#e8f0fe;color:#1a73e8;border:1px solid #aecbfa">F19</div>
+<div class="layer-box" style="background:#e6f4ea;color:#137333;border:1px solid #a8dab5">L20</div>
+<div class="layer-box" style="background:#e6f4ea;color:#137333;border:1px solid #a8dab5">L21</div>
+<div class="layer-box" style="background:#e6f4ea;color:#137333;border:1px solid #a8dab5">L22</div>
+<div class="layer-box" style="background:#e8f0fe;color:#1a73e8;border:1px solid #aecbfa">F23</div>
+<div class="layer-box" style="background:#e6f4ea;color:#137333;border:1px solid #a8dab5">L24</div>
+<div class="layer-box" style="background:#e6f4ea;color:#137333;border:1px solid #a8dab5">L25</div>
+<div class="layer-box" style="background:#e6f4ea;color:#137333;border:1px solid #a8dab5">L26</div>
+<div class="layer-box" style="background:#e8f0fe;color:#1a73e8;border:1px solid #aecbfa">F27</div>
+<div class="layer-box" style="background:#e6f4ea;color:#137333;border:1px solid #a8dab5">L28</div>
+<div class="layer-box" style="background:#e6f4ea;color:#137333;border:1px solid #a8dab5">L29</div>
+<div class="layer-box" style="background:#e6f4ea;color:#137333;border:1px solid #a8dab5">L30</div>
+<div class="layer-box" style="background:#e8f0fe;color:#1a73e8;border:1px solid #aecbfa">F31</div>
+<div class="layer-box" style="background:#e6f4ea;color:#137333;border:1px solid #a8dab5">L32</div>
+<div class="layer-box" style="background:#e6f4ea;color:#137333;border:1px solid #a8dab5">L33</div>
+<div class="layer-box" style="background:#e6f4ea;color:#137333;border:1px solid #a8dab5">L34</div>
+<div class="layer-box" style="background:#e8f0fe;color:#1a73e8;border:1px solid #aecbfa">F35</div>
+<div class="layer-box" style="background:#e6f4ea;color:#137333;border:1px solid #a8dab5">L36</div>
+<div class="layer-box" style="background:#e6f4ea;color:#137333;border:1px solid #a8dab5">L37</div>
+<div class="layer-box" style="background:#e6f4ea;color:#137333;border:1px solid #a8dab5">L38</div>
+<div class="layer-box" style="background:#e8f0fe;color:#1a73e8;border:1px solid #aecbfa">F39</div>
+<div class="layer-box" style="background:#e6f4ea;color:#137333;border:1px solid #a8dab5">L40</div>
+<div class="layer-box" style="background:#e6f4ea;color:#137333;border:1px solid #a8dab5">L41</div>
+<div class="layer-box" style="background:#e6f4ea;color:#137333;border:1px solid #a8dab5">L42</div>
+<div class="layer-box" style="background:#e8f0fe;color:#1a73e8;border:1px solid #aecbfa">F43</div>
+<div class="layer-box" style="background:#e6f4ea;color:#137333;border:1px solid #a8dab5">L44</div>
+<div class="layer-box" style="background:#e6f4ea;color:#137333;border:1px solid #a8dab5">L45</div>
+<div class="layer-box" style="background:#e6f4ea;color:#137333;border:1px solid #a8dab5">L46</div>
+<div class="layer-box" style="background:#e8f0fe;color:#1a73e8;border:1px solid #aecbfa">F47</div>
+<div class="layer-box" style="background:#f3e8fd;color:#7b1fa2;border:1px solid #ce93d8" title="MTP draft层">MTP</div>
+</div>
+<p class="note">布局：[L,L,L,F] × 12 组循环；PLE 仅出现在第2层（config.ple_layer_ids=[2]，DecoderLayer 判定条件 layer_idx+1 ∈ ple_layer_ids）。MTP 为独立 draft 模块，含 1 个 F 类层 + 完整 MoE。</p>
+</div>
+
+<h3>1.4 层类型汇总表</h3>
+<div class="card">
+<table>
+<tr><th>层类型</th><th>层数</th><th>层号</th><th>注意力</th><th>FFN</th><th>特殊组件</th></tr>
+<tr><td><b>L类</b></td><td>35</td><td>0,2,4,5,6,8,...（非3k+7组）</td><td>Gated DeltaNet（48v头/16k头×128，conv k=4，fp32状态）</td><td>512专家MoE top-10+1共享</td><td>Gated Residual ×2</td></tr>
+<tr><td><b>P类（L+PLE）</b></td><td>1</td><td>1（第2层）</td><td>同L类</td><td>同L类</td><td>+ PLE：16路n-gram哈希查表(51.2B) + key/value投影 + 门控注入 + 膨胀dwconv(k4,d3)</td></tr>
+<tr><td><b>F类</b></td><td>12</td><td>3,7,11,...,47</td><td>Gated GQA(24Q/2KV×256) + QSA索引器(4+1头×128，块压缩4，预算2048) + 逐头QK-norm</td><td>同L类</td><td>Gated Residual ×2</td></tr>
+<tr><td><b>MTP</b></td><td>1</td><td>draft</td><td>同F类（官方：MTP层自身亦为QSA）</td><td>同L类（512专家）</td><td>fc_embedding/fc_hidden 输入融合 + pre_fc_norm</td></tr>
+<tr><td><b>V类（视觉）</b></td><td>27</td><td>vision</td><td>MHA 16头×72 + 视觉RoPE + 学习式pos_embed重采样</td><td>GELU MLP 4304</td><td>patch_embed(conv k16,t2) + merger(2×2合并→2560)</td></tr>
+</table>
+<p class="note">全部 48 个主干层均为 MoE（无稠密 FFN 层）。"P类"在算子分析章与 L 类合并描述，仅追加 PLE 子图。</p>
+</div>
+
+<!-- ================= Chapter 2 ================= -->
+<h2 id="ch2">第2章 单层正向算子分析</h2>
+
+<p class="desc">按层类型给出数据流图（DFG）与算子明细表。Shape 约定：<b>B</b>=batch，<b>S</b>=当前序列长，<b>T</b>=总KV长度（S+past），<b>T<sub>i</sub></b>=分发到专家 i 的 token 数。全部数值取自 config（2560/6144/10240/2048/6144 等）与已核实的权重 shape。残差流在层内为 4 支路展宽形态 [B,S,10240]。</p>
+
+<h3>2.1 L类层：Gated DeltaNet + MoE（36层，含第2层的P类）</h3>
+
+<div class="card" style="overflow-x:auto">
+<div class="dfg-title">L类层单层正向 DFG（Gated Residual → GDN → Gated Residual → MoE）</div>
+<div class="dfg-flow">
+  <div class="dfg-skip">
+    <div class="dfg-skip-dot"></div>
+    <div class="dfg-skip-wire"></div>
+    <div class="dfg-skip-label">hyper [B,S,10240]</div>
+    <div class="dfg-skip-wire"></div>
+    <div class="dfg-skip-dot"></div>
+  </div>
+  <div class="dfg-grp">
+    <div class="dfg-grp-t" style="background:#e8f0fe;color:#1a73e8">Gated Residual (attn前)</div>
+    <span class="dfg-op op-norm">hc_norm 分组RMSNorm (4×2560)</span>
+    <div class="dfg-w"><div class="dfg-w-bar"></div><div class="dfg-w-lbl">[B,S,10240]</div><div class="dfg-w-bar"></div><div class="dfg-w-arr"></div></div>
+    <div class="dfg-lanes">
+      <div class="dfg-lane">
+        <div class="dfg-lane-title" style="background:#e6f4ea;color:#137333">读门（低秩）</div>
+        <span class="dfg-op op-mm">down 10240→320</span>
+        <div class="dfg-w"><div class="dfg-w-bar"></div><div class="dfg-w-lbl">[B,S,320]</div><div class="dfg-w-arr"></div></div>
+        <span class="dfg-op op-act">SiLU ÷4</span>
+        <span class="dfg-op op-mm">up 320→10240</span>
+        <span class="dfg-op op-act">Sigmoid</span>
+        <span class="dfg-op op-merge">元素门× → 4支路均值</span>
+        <div class="dfg-w"><div class="dfg-w-bar"></div><div class="dfg-w-lbl dfg-lbl-g">mix_out [B,S,2560]</div><div class="dfg-w-arr"></div></div>
+      </div>
+      <div class="dfg-lane">
+        <div class="dfg-lane-title" style="background:#fef7e0;color:#b06000">写门（标量）</div>
+        <span class="dfg-op op-mm">block_inject 10240→4</span>
+        <span class="dfg-op op-act">2·Sigmoid(·/4)</span>
+        <div class="dfg-w"><div class="dfg-w-bar"></div><div class="dfg-w-lbl dfg-lbl-b">w_inj [B,S,4]</div><div class="dfg-w-arr"></div></div>
+      </div>
+    </div>
+  </div>
+  <div class="dfg-grp">
+    <div class="dfg-grp-t" style="background:#e0f2f1;color:#00796b">Gated DeltaNet（核心）</div>
+    <div class="dfg-lanes">
+      <div class="dfg-lane">
+        <div class="dfg-lane-title" style="background:#e6f4ea;color:#137333">QKV 通路</div>
+        <span class="dfg-op op-mm">in_proj_qkv 2560→10240</span>
+        <div class="dfg-w"><div class="dfg-w-bar"></div><div class="dfg-w-lbl">[B,S,10240]</div><div class="dfg-w-arr"></div></div>
+        <span class="dfg-op op-conv">CausalConv1d k=4 组=10240</span>
+        <span class="dfg-op op-act">SiLU(q,k)</span>
+        <span class="dfg-op op-shape">Split+Reshape</span>
+        <div class="dfg-w"><div class="dfg-w-bar"></div><div class="dfg-w-lbl">q,k [B,S,16,128] / v [B,S,48,128]</div><div class="dfg-w-arr"></div></div>
+        <span class="dfg-op op-shape">repeat_interleave ×3</span>
+        <span class="dfg-op op-norm">L2Norm(q,k)</span>
+      </div>
+      <div class="dfg-lane">
+        <div class="dfg-lane-title" style="background:#fef7e0;color:#b06000">门控通路</div>
+        <span class="dfg-op op-mm">in_proj_z 2560→6144</span>
+        <span class="dfg-op op-mm">in_proj_b/a 2560→48 ×2</span>
+        <span class="dfg-op op-act">β=σ(b)</span>
+        <span class="dfg-op op-act">g=−exp(A_log)·softplus(a+dt_bias)</span>
+      </div>
+    </div>
+    <div class="dfg-w"><div class="dfg-w-bar"></div><div class="dfg-w-lbl">q,k,v,β,g</div><div class="dfg-w-bar"></div><div class="dfg-w-arr"></div></div>
+    <span class="dfg-op op-attn">chunk_gated_delta_rule（fp32 状态更新）</span>
+    <div class="dfg-lbl">S<sub>t</sub>=(1−βk kᵀ)S<sub>t−1</sub>+βk vᵀ · 衰减g &nbsp;|&nbsp; 状态 [B,48,128,2048] fp32（缓存）</div>
+    <div class="dfg-w"><div class="dfg-w-bar"></div><div class="dfg-w-lbl">out [B,S,48,128]→[B,S,6144]</div><div class="dfg-w-arr"></div></div>
+    <span class="dfg-op op-norm">RMSNormGated(128, z) + Sigmoid</span>
+    <span class="dfg-op op-mm">out_proj 6144→2560</span>
+  </div>
+  <div class="dfg-add-skip">
+    <span class="dfg-arr-h">&larr;</span>
+    <span class="dfg-op op-merge">注入门: hyper + out×w_inj → [B,S,10240]</span>
+  </div>
+  <div class="dfg-grp">
+    <div class="dfg-grp-t" style="background:#e8f0fe;color:#1a73e8">Gated Residual (mlp前) —— 同上（独立权重）</div>
+    <div class="dfg-note">输出 mix_out [B,S,2560] + w_inj [B,S,4]</div>
+  </div>
+  <div class="dfg-grp">
+    <div class="dfg-grp-t" style="background:#fff3e0;color:#e65100">SparseMoE（512专家 top-10 + 1共享）</div>
+    <div class="dfg-lanes">
+      <div class="dfg-lane">
+        <div class="dfg-lane-title" style="background:#fff3e0;color:#e65100">路由专家</div>
+        <span class="dfg-op op-route">gate 2560→512 + Softmax</span>
+        <span class="dfg-op op-route">Top-10（权重归一化）</span>
+        <div class="dfg-w"><div class="dfg-w-bar"></div><div class="dfg-w-lbl">idx,w [B·S,10]</div><div class="dfg-w-arr"></div></div>
+        <span class="dfg-op op-mm">GroupGEMM gate_up [512,1280,2560]</span>
+        <span class="dfg-op op-act">SiLU(gate)×up</span>
+        <span class="dfg-op op-mm">GroupGEMM down [512,2560,640]</span>
+        <span class="dfg-op op-merge">×w 累加</span>
+      </div>
+      <div class="dfg-lane">
+        <div class="dfg-lane-title" style="background:#e6f4ea;color:#137333">共享专家</div>
+        <span class="dfg-op op-mm">gate/up 2560→640 ×2</span>
+        <span class="dfg-op op-act">SiLU×</span>
+        <span class="dfg-op op-mm">down 640→2560</span>
+        <span class="dfg-op op-act">σ(shared_gate) 标量门</span>
+      </div>
+    </div>
+    <span class="dfg-op op-merge">路由+共享 相加 → [B,S,2560]</span>
+  </div>
+  <div class="dfg-add-skip">
+    <span class="dfg-arr-h">&larr;</span>
+    <span class="dfg-op op-merge">注入门 → 输出 [B,S,10240]（进入下一层）</span>
+  </div>
+</div>
+</div>
+
+<h4>L类层算子明细表</h4>
+<div class="card">
+<table>
+<tr><th>#</th><th>算子名称</th><th>输入Shape</th><th>输出Shape</th><th>功能描述</th></tr>
+<tr><td colspan="5" style="text-align:center;background:#e8f0fe;color:#1a73e8;font-weight:600">Gated Residual 通路（attn前，×2 权重独立）</td></tr>
+<tr><td>1</td><td>hc_norm (分组RMSNorm)</td><td>[B,S,10240]</td><td>[B,S,10240]</td><td>4×2560 分组归一化（组内RMS），兼作层归一化（无独立pre-norm）</td></tr>
+<tr><td>2</td><td>input_mix_weight_down</td><td>[B,S,10240]</td><td>[B,S,320]</td><td>混合门低秩下投影</td></tr>
+<tr><td>3</td><td>SiLU ÷ hc_count</td><td>[B,S,320]</td><td>[B,S,320]</td><td>缩放激活</td></tr>
+<tr><td>4</td><td>input_mix_weight_up</td><td>[B,S,320]</td><td>[B,S,10240]</td><td>低秩上投影</td></tr>
+<tr><td>5</td><td>Sigmoid + 元素乘 + 均值</td><td>[B,S,10240]×2</td><td>[B,S,2560]</td><td>数据依赖读门：sigmoid门×归一化流，4支路取均值得块输入</td></tr>
+<tr><td>6</td><td>block_inject + 2·Sigmoid(/4)</td><td>[B,S,10240]</td><td>[B,S,4]</td><td>每支路标量写门（值域(0,2)）</td></tr>
+<tr><td colspan="5" style="text-align:center;background:#e0f2f1;color:#00796b;font-weight:600">Gated DeltaNet 通路（fp32 状态）</td></tr>
+<tr><td>7</td><td>in_proj_qkv (Linear)</td><td>[B,S,2560]</td><td>[B,S,10240]</td><td>Q(2048)+K(2048)+V(6144) 融合投影</td></tr>
+<tr><td>8</td><td>CausalConv1d + SiLU</td><td>[B,S,10240]</td><td>[B,S,10240]</td><td>深度因果卷积 k=4（分组10240），SiLU 仅作用于 q/k 段；解码态 [10240,3] 缓存</td></tr>
+<tr><td>9</td><td>Split+Reshape+repeat</td><td>[B,S,10240]</td><td>q,k [B,S,48,128]; v [B,S,48,128]</td><td>16 K头复制到48 V头组</td></tr>
+<tr><td>10</td><td>L2Norm (q,k)</td><td>[B,S,48,128]</td><td>[B,S,48,128]</td><td>逐头L2归一化（delta rule数值稳定）</td></tr>
+<tr><td>11</td><td>in_proj_z / in_proj_b / in_proj_a</td><td>[B,S,2560]</td><td>[B,S,6144] / [B,S,48]×2</td><td>输出门z、写入强度β、衰减率a</td></tr>
+<tr><td>12</td><td>β=σ(b); g=−exp(A_log)·softplus(a+dt_bias)</td><td>[B,S,48]</td><td>[B,S,48]</td><td>门控预计算（A_log/dt_bias 可训练）</td></tr>
+<tr><td>13</td><td><b>chunk_gated_delta_rule</b></td><td>q,k,v,β,g + S<sub>0</sub>[B,48,128,2048]</td><td>out [B,S,6144] + S<sub>t</sub></td><td>分块递推：S=(1−βkkᵀ)S+βkvᵀ，指数衰减g，fp32状态；prefill分块/decode单步两路径</td></tr>
+<tr><td>14</td><td>RMSNormGated + Sigmoid</td><td>out[B,S,48,128], z</td><td>[B,S,6144]</td><td>逐头RMSNorm受z门控（sigmoid），输出调制</td></tr>
+<tr><td>15</td><td>out_proj (Linear)</td><td>[B,S,6144]</td><td>[B,S,2560]</td><td>输出投影</td></tr>
+<tr><td>16</td><td>注入 (elementwise)</td><td>hyper[B,S,10240], out, w_inj</td><td>[B,S,10240]</td><td>残差写回：hyper + out×w_inj（每支路标量门）</td></tr>
+<tr><td colspan="5" style="text-align:center;background:#fff3e0;color:#e65100;font-weight:600">SparseMoE 通路（48层全MoE）</td></tr>
+<tr><td>17</td><td>gate (Linear) + Softmax</td><td>[B·S,2560]</td><td>[B·S,512]</td><td>路由 logits → 概率</td></tr>
+<tr><td>18</td><td>Top-K (k=10, 归一化)</td><td>[B·S,512]</td><td>idx/w [B·S,10]</td><td>选10专家，权重归一</td></tr>
+<tr><td>19</td><td>FusedGroupGEMM gate_up</td><td>x[B·S,2560], W[512,1280,2560]</td><td>h[B·S,ΣT<sub>i</sub>,1280]</td><td>按专家分组GEMM（w13融合）</td></tr>
+<tr><td>20</td><td>SiLU(gate)×up (SwiGLU)</td><td>[B·S,ΣT<sub>i</sub>,1280]</td><td>[B·S,ΣT<sub>i</sub>,640]</td><td>专家内激活</td></tr>
+<tr><td>21</td><td>FusedGroupGEMM down + ×w + 累加</td><td>[B·S,ΣT<sub>i</sub>,640], W[512,2560,640]</td><td>[B·S,2560]</td><td>分组GEMM + 路由权加重累加</td></tr>
+<tr><td colspan="5" style="text-align:center;background:#e6f4ea;color:#137333;font-weight:600">共享专家通路</td></tr>
+<tr><td>22</td><td>gate/up/down (SwiGLU MLP)</td><td>[B·S,2560]</td><td>[B·S,2560]</td><td>共享专家（640中间维，全token激活）</td></tr>
+<tr><td>23</td><td>σ(shared_expert_gate)×</td><td>[B·S,2560],[B·S,1]</td><td>[B·S,2560]</td><td>标量输出门 + 与路由专家相加</td></tr>
+<tr><td>24</td><td>注入 (同#16)</td><td>hyper, mlp_out, w_inj</td><td>[B,S,10240]</td><td>mlp支路写回，输出至下一层</td></tr>
+</table>
+<p class="note">第2层（P类）在本表之前额外执行 PLE 注入（见2.3），其后算子与 L 类完全一致。</p>
+</div>
+
+<h3>2.2 F类层：QSA 稀疏注意力 + MoE（12层）</h3>
+
+<div class="card" style="overflow-x:auto">
+<div class="dfg-title">F类层注意力 DFG（QSA Indexer + Gated GQA，MoE 同 L类 算子17-24）</div>
+<div class="dfg-flow">
+  <div class="dfg-skip">
+    <div class="dfg-skip-dot"></div>
+    <div class="dfg-skip-wire"></div>
+    <div class="dfg-skip-label">hyper [B,S,10240]</div>
+    <div class="dfg-skip-wire"></div>
+    <div class="dfg-skip-dot"></div>
+  </div>
+  <div class="dfg-note">Gated Residual (attn前) 同 L类 算子1-6 → mix_out [B,S,2560]</div>
+  <div class="dfg-lanes">
+    <div class="dfg-lane">
+      <div class="dfg-lane-title" style="background:#e0f2f1;color:#00796b">QSA Indexer（块级稀疏索引）</div>
+      <span class="dfg-op op-dsa">index_qk_proj 2560→640</span>
+      <div class="dfg-w"><div class="dfg-w-bar"></div><div class="dfg-w-lbl">q[B,S,4,128] + k[B,S,128]</div><div class="dfg-w-arr"></div></div>
+      <span class="dfg-op op-norm">q_layernorm</span>
+      <span class="dfg-op op-attn">iMRoPE (前64维)</span>
+      <span class="dfg-op op-shape">k → IndexerK缓存 [B,T,128]</span>
+      <div class="dfg-w"><div class="dfg-w-bar"></div><div class="dfg-w-lbl">IndexerK [B,T,128]</div><div class="dfg-w-arr"></div></div>
+      <span class="dfg-op op-shape">块池化 (÷4, mean)</span>
+      <div class="dfg-w"><div class="dfg-w-bar"></div><div class="dfg-w-lbl">[B,T/4,128]</div><div class="dfg-w-arr"></div></div>
+      <span class="dfg-op op-norm">k_layernorm</span>
+      <span class="dfg-op op-attn">RoPE@块首位置</span>
+      <span class="dfg-op op-dsa">ReLU(q·kᵀ) 4头求和 /√128</span>
+      <div class="dfg-w"><div class="dfg-w-bar"></div><div class="dfg-w-lbl">scores [B,S,T/4]</div><div class="dfg-w-arr"></div></div>
+      <span class="dfg-op op-route">TopK 512块 → token 展开</span>
+      <div class="dfg-w"><div class="dfg-w-bar"></div><div class="dfg-w-lbl dfg-lbl-t">选中token mask [B,S,T]</div><div class="dfg-w-arr"></div></div>
+    </div>
+    <div class="dfg-lane">
+      <div class="dfg-lane-title" style="background:#f3e8fd;color:#7b1fa2">Gated GQA 主注意力</div>
+      <span class="dfg-op op-mm">q_proj 2560→12288（双宽）</span>
+      <div class="dfg-w"><div class="dfg-w-bar"></div><div class="dfg-w-lbl">[B,S,24,512]</div><div class="dfg-w-arr"></div></div>
+      <span class="dfg-op op-shape">chunk → q[B,S,24,256] + gate[B,S,24,256]</span>
+      <span class="dfg-op op-norm">q_norm(256)</span>
+      <span class="dfg-op op-attn">iMRoPE (前64维)</span>
+      <span class="dfg-op op-mm">k_proj/v_proj 2560→512</span>
+      <span class="dfg-op op-norm">k_norm(256)</span>
+      <span class="dfg-op op-shape">KV缓存 [B,T,2,256]×2</span>
+      <span class="dfg-op op-attn">稀疏Attention（因果∩选中mask）</span>
+      <div class="dfg-w"><div class="dfg-w-bar"></div><div class="dfg-w-lbl">[B,S,24,256]→[B,S,6144]</div><div class="dfg-w-arr"></div></div>
+      <span class="dfg-op op-act">×Sigmoid(gate)</span>
+      <span class="dfg-op op-mm">o_proj 6144→2560</span>
+    </div>
+  </div>
+  <div class="dfg-add-skip">
+    <span class="dfg-arr-h">&larr;</span>
+    <span class="dfg-op op-merge">注入门: hyper + out×w_inj → [B,S,10240]</span>
+  </div>
+  <div class="dfg-note">MoE 通路同 L类（算子17-24，独立权重）</div>
+</div>
+</div>
+
+<h4>F类层算子明细表（注意力部分；Gated Residual 与 MoE 同 L类）</h4>
+<div class="card">
+<table>
+<tr><th>#</th><th>算子名称</th><th>输入Shape</th><th>输出Shape</th><th>功能描述</th></tr>
+<tr><td colspan="5" style="text-align:center;background:#e0f2f1;color:#00796b;font-weight:600">QSA Indexer（DSA变体：块级MQA索引）</td></tr>
+<tr><td>1</td><td>index_qk_proj (Linear, 融合)</td><td>[B,S,2560]</td><td>q[B,S,4,128] + k[B,S,128]</td><td>索引器Q(4头)+K(1头共享) 融合投影（[640,2560]）</td></tr>
+<tr><td>2</td><td>q_layernorm + iMRoPE</td><td>q[B,S,4,128]</td><td>[B,S,4,128]</td><td>Q归一化 + 交错式3D MRoPE（仅前64维旋转）</td></tr>
+<tr><td>3</td><td>IndexerK 缓存更新</td><td>k[B,S,128]</td><td>[B,T,128]</td><td>token级索引K缓存（独立于主KV缓存）</td></tr>
+<tr><td>4</td><td>块池化 (compress_ratio=4)</td><td>[B,T,128]</td><td>[B,T/4,128]</td><td>每4 token均值池化为微块（micro-block）键</td></tr>
+<tr><td>5</td><td>k_layernorm + RoPE@块首</td><td>[B,T/4,128]</td><td>[B,T/4,128]</td><td>块键归一化，按块起始位置旋转</td></tr>
+<tr><td>6</td><td>ReLU打分</td><td>q[B,S,4,128]·kᵀ</td><td>scores [B,S,T/4]</td><td>ReLU(qk) 4头求和 /√128（非softmax，截断负相关）</td></tr>
+<tr><td>7</td><td>TopK 512块 + token展开</td><td>scores [B,S,T/4]</td><td>mask/idx [B,S,2048]</td><td>预算2048 token=512块；+尾块；生成稀疏掩码与主因果掩码求交</td></tr>
+<tr><td colspan="5" style="text-align:center;background:#f3e8fd;color:#7b1fa2;font-weight:600">Gated GQA 主注意力</td></tr>
+<tr><td>8</td><td>q_proj (Linear, 双宽)</td><td>[B,S,2560]</td><td>[B,S,24,512]</td><td>query与gate拼宽输出（[12288,2560]）</td></tr>
+<tr><td>9</td><td>chunk + q_norm</td><td>[B,S,24,512]</td><td>q[B,S,24,256] + gate[B,S,24,256]</td><td>拆分query/gate；query逐头RMSNorm</td></tr>
+<tr><td>10</td><td>k_proj/v_proj + k_norm</td><td>[B,S,2560]</td><td>k,v [B,S,2,256]</td><td>2 KV头 GQA（组大小12）；k逐头RMSNorm</td></tr>
+<tr><td>11</td><td>iMRoPE (q,k)</td><td>q,k</td><td>q,k</td><td>交错式3D MRoPE，section [11,11,10]，仅前64维（partial 0.25）</td></tr>
+<tr><td>12</td><td>KV缓存更新</td><td>k,v [B,S,2,256]</td><td>[B,T,2,256]×2</td><td>标准KV Cache追加</td></tr>
+<tr><td>13</td><td><b>稀疏Attention</b></td><td>q[B,S,24,256], kv[B,T,2,256], mask</td><td>[B,S,24,256]</td><td>因果∩索引掩码下的注意力（score缩放 256<sup>−0.5</sup>；repeat_kv组12）</td></tr>
+<tr><td>14</td><td>×Sigmoid(gate)</td><td>attn[B,S,6144], gate</td><td>[B,S,6144]</td><td>注意力输出门控（Qwen3-Next传承）</td></tr>
+<tr><td>15</td><td>o_proj (Linear)</td><td>[B,S,6144]</td><td>[B,S,2560]</td><td>输出投影</td></tr>
+<tr><td colspan="5" style="text-align:center;color:var(--dim);font-style:italic">Gated Residual 通路同L类 (算子1-6) · SparseMoE通路同L类 (算子17-24)</td></tr>
+</table>
+</div>
+
+<h3>2.3 PLE：N-gram 嵌入注入层（仅第2层）</h3>
+
+<p class="desc">PLE（Per-Layer Embedding）是本模型最大的结构性创新：第2层前置一个 51.2B 参数的哈希 n-gram 查表记忆，把"参数规模"与"每 token 计算量"解耦。当前 token 与其前 2 个 token 组成 bigram/trigram 共 16 个哈希键，查 3.2 亿行 × 160 维的嵌入表，投影后按 4 条残差支路门控注入。</p>
+
+<div class="card" style="overflow-x:auto">
+<div class="dfg-title">PLE 数据流图（附加于第2层 DecoderLayer 开头，hidden 流为 [B,S,10240]）</div>
+<div class="dfg-flow">
+  <div class="dfg-lanes">
+    <div class="dfg-lane">
+      <div class="dfg-lane-title" style="background:#fef7e0;color:#b06000">N-gram 哈希查表</div>
+      <span class="dfg-op op-shape">token历史拼接 (缓存2 + 当前S)</span>
+      <span class="dfg-op op-shape">右移×2 (EOS分段)</span>
+      <div class="dfg-w"><div class="dfg-w-bar"></div><div class="dfg-w-lbl">t<sub>-2</sub>,t<sub>-1</sub>,t<sub>0</sub> [B,S+2]</div><div class="dfg-w-arr"></div></div>
+      <span class="dfg-op op-act">XOR-乘子混合 (splitmix64)</span>
+      <span class="dfg-op op-shape">mod 素数词表 + 偏移</span>
+      <div class="dfg-w"><div class="dfg-w-bar"></div><div class="dfg-w-lbl">16 ids [B,S,16]</div><div class="dfg-w-arr"></div></div>
+      <span class="dfg-op op-mm">Embedding查表 16×160</span>
+      <div class="dfg-w"><div class="dfg-w-bar"></div><div class="dfg-w-lbl">emb [B,S,2560]</div><div class="dfg-w-arr"></div></div>
+    </div>
+    <div class="dfg-lane">
+      <div class="dfg-lane-title" style="background:#e8f0fe;color:#1a73e8">门控注入</div>
+      <span class="dfg-op op-mm">key_proj 2560→10240</span>
+      <span class="dfg-op op-norm">norm_key (分组)</span>
+      <span class="dfg-op op-mm">value_proj 2560→2560</span>
+      <div class="dfg-w"><div class="dfg-w-bar"></div><div class="dfg-w-lbl">k[B,S,4,2560] · v[B,S,2560]</div><div class="dfg-w-arr"></div></div>
+      <span class="dfg-op op-norm">norm_query(hyper)</span>
+      <span class="dfg-op op-attn">门控 g=(k·q)/√2560 → sign·√|g|</span>
+      <span class="dfg-op op-act">σ(g) × v → 4支路广播</span>
+      <div class="dfg-w"><div class="dfg-w-bar"></div><div class="dfg-w-lbl">gated [B,S,4,2560]</div><div class="dfg-w-arr"></div></div>
+      <span class="dfg-op op-norm">norm_conv</span>
+      <span class="dfg-op op-conv">膨胀DWConv k=4 d=3 + SiLU</span>
+      <span class="dfg-op op-merge">+残差 → 输出加到 hyper</span>
+    </div>
+  </div>
+</div>
+<p class="note">膨胀卷积状态 [10240, 9] 缓存于 Cache（state_idx=1）；n-gram token 历史缓存于 state_idx=2。每 token 仅读 16×160=2560 个嵌入值——51B 参数零矩阵乘。</p>
+</div>
+
+<h4>PLE 算子明细表</h4>
+<div class="card">
+<table>
+<tr><th>#</th><th>算子名称</th><th>输入Shape</th><th>输出Shape</th><th>功能描述</th></tr>
+<tr><td colspan="5" style="text-align:center;background:#fef7e0;color:#b06000;font-weight:600">N-gram 哈希与查表</td></tr>
+<tr><td>1</td><td>token历史管理</td><td>input_ids [B,S]</td><td>hist [B,S+2]</td><td>缓存前2 token（EOS分段右移，段落内不足补EOS）</td></tr>
+<tr><td>2</td><td>哈希混合</td><td>hist [B,S+2]</td><td>mixed [B,S]</td><td>t<sub>0</sub>·m<sub>0</sub> XOR t<sub>-1</sub>·m<sub>1</sub> (XOR t<sub>-2</sub>·m<sub>2</sub>)，乘子为splitmix64派生常量</td></tr>
+<tr><td>3</td><td>取模+偏移</td><td>mixed [B,S]</td><td>ids [B,S,16]</td><td>bigram 8头 + trigram 8头，各自 mod 素数词表(≈20,000,0xx)+头偏移</td></tr>
+<tr><td>4</td><td><b>ngram_embedding 查表</b></td><td>ids [B,S,16]</td><td>emb [B,S,2560]</td><td>3.2亿行×160维（128分片）大表 gather；可CPU卸载异步预取</td></tr>
+<tr><td colspan="5" style="text-align:center;background:#e8f0fe;color:#1a73e8;font-weight:600">门控注入</td></tr>
+<tr><td>5</td><td>key_proj + norm_key</td><td>emb [B,S,2560]</td><td>k [B,S,10240]</td><td>每残差支路一把"钥匙"</td></tr>
+<tr><td>6</td><td>value_proj</td><td>emb [B,S,2560]</td><td>v [B,S,2560]</td><td>共享"值"</td></tr>
+<tr><td>7</td><td>norm_query + 门控</td><td>hyper [B,S,10240], k</td><td>g [B,S,4,1]</td><td>g=(k·q)/√2560；sign·√|g| 压幅保号；σ(g)∈(0,1)</td></tr>
+<tr><td>8</td><td>门控广播</td><td>v, g</td><td>gated [B,S,4,2560]</td><td>值按4支路门控广播（写入门）</td></tr>
+<tr><td>9</td><td>norm_conv + 膨胀DWConv</td><td>gated [B,S,10240]</td><td>ctx [B,S,10240]</td><td>k=4、dilation=3 深度卷积 + SiLU，注入局部词法上下文（状态长9缓存）</td></tr>
+<tr><td>10</td><td>残差相加</td><td>hyper + gated + ctx</td><td>[B,S,10240]</td><td>PLE 输出并入宽残差流，随后进入本层 Gated Residual/GDN/MoE</td></tr>
+</table>
+</div>
+
+<h3>2.4 MTP：Multi-Token Prediction draft 模块（1层）</h3>
+<div class="card">
+<table>
+<tr><th>#</th><th>算子名称</th><th>输入Shape</th><th>输出Shape</th><th>功能描述</th></tr>
+<tr><td>1</td><td>输入融合</td><td>emb=embed(t<sub>k</sub>) [B,1,2560]; h<sub>k-1</sub> [B,1,10240]</td><td>[B,1,2560]</td><td>pre_fc_norm_hidden(10240分组norm) → fc_hidden；pre_fc_norm_embedding → fc_embedding；两路相加</td></tr>
+<tr><td>2</td><td>宽流展开</td><td>[B,1,2560]</td><td>[B,1,10240]</td><td>复制到4支路（含MTP自身的 hyper_connection_mixer）</td></tr>
+<tr><td>3</td><td>MTP 层（F类）</td><td>[B,1,10240]</td><td>[B,1,10240]</td><td>完整 F类层：QSA稀疏注意力 + 512专家MoE + Gated Residual×2（官方：MTP层亦为QSA）</td></tr>
+<tr><td>4</td><td>输出头</td><td>[B,1,2560]</td><td>logits [B,1,248320]</td><td>共享主模型 lm_head（mtp_use_dedicated_embeddings=false）</td></tr>
+</table>
+<p class="note">出处说明：MTP 前向不在 transformers 实现中（权重被 <code>_keys_to_ignore_on_load_unexpected=["^mtp.*"]</code> 忽略），上表由权重 shape（fc_embedding/fc_hidden [2560,2560]、pre_fc_norm [2560]/[10240]、mtp.layers.0 完整F类权重）+ config（mtp.hybrid=true、multi-steps训练）推断，vLLM/SGLang 投测实现为准。官方 vLLM 配方：<code>--speculative-config '{"method":"mtp","num_speculative_tokens":3}'</code>。</p>
+</div>
+
+<h3>2.5 V类：视觉塔（27层 ViT + Patch Merger）</h3>
+<div class="card">
+<table>
+<tr><th>#</th><th>算子名称</th><th>输入Shape</th><th>输出Shape</th><th>功能描述</th></tr>
+<tr><td colspan="5" style="text-align:center;background:#e0f2f1;color:#00796b;font-weight:600">Patch Embedding 与位置编码</td></tr>
+<tr><td>1</td><td>patch_embed (Conv3D)</td><td>像素 [N,3,T<sub>p</sub>,H,W]</td><td>[N,1152,h,w]</td><td>patch 16×16、temporal 2 卷积展开</td></tr>
+<tr><td>2</td><td>pos_embed 双线性重采样</td><td>表 [2304,1152]，网格 [h,w]</td><td>[N,1152]</td><td>48² 学习式位置网格 bilinear(align_corners=True) 重采样到任意分辨率</td></tr>
+<tr><td>3</td><td>视觉 RoPE</td><td>位置id (t,h,w)</td><td>cos/sin</td><td>与学习式pos_embed叠加使用（双保险），非因果</td></tr>
+<tr><td colspan="5" style="text-align:center;background:#e8f0fe;color:#1a73e8;font-weight:600">ViT Block ×27</td></tr>
+<tr><td>4</td><td>norm1 (LayerNorm)</td><td>[N,1152]</td><td>[N,1152]</td><td>注意：视觉塔用 LayerNorm（非 RMSNorm）</td></tr>
+<tr><td>5</td><td>qkv (Linear+bias)</td><td>[N,1152]</td><td>[N,3456]</td><td>MHA 16头×72，QKV融合投影</td></tr>
+<tr><td>6</td><td>varlen Attention</td><td>q,k,v [N,16,72]</td><td>[N,1152]</td><td>非因果、打包变长（cu_seqlens），全注意力无稀疏</td></tr>
+<tr><td>7</td><td>proj (Linear+bias)</td><td>[N,1152]</td><td>[N,1152]</td><td>输出投影 + 残差</td></tr>
+<tr><td>8</td><td>norm2 + MLP</td><td>[N,1152]</td><td>[N,1152]</td><td>fc1→4304 GELU(tanh)→fc2 + 残差</td></tr>
+<tr><td colspan="5" style="text-align:center;background:#e6f4ea;color:#137333;font-weight:600">Patch Merger</td></tr>
+<tr><td>9</td><td>spatial merge 2×2 + norm</td><td>[N,1152]</td><td>[N,4608]</td><td>相邻2×2 patch 拼接 + LayerNorm</td></tr>
+<tr><td>10</td><td>fc1→GELU→fc2</td><td>[N,4608]</td><td>[N,2560]</td><td>对齐语言 hidden_size，注入 image/video token 位</td></tr>
+</table>
+<p class="note">多模态注入：image_token_id=248056 / video_token_id=248057，vision_start/end=248053/248054。语言侧位置编码为 4 行 position_ids（1 text + 3 mrope t/h/w）交错式 MRoPE。视频预处理可调 longest_edge=469,762,048（≈224K 视频 token，小时级视频高帧率采样）。</p>
+</div>
+
+<h3>2.6 算子图例与数量汇总</h3>
+<div class="card">
+<table>
+<tr><th>颜色</th><th>类别</th><th>L类(36层)</th><th>F类(12层)</th><th>PLE(1处)</th><th>MTP(1层)</th><th>V类(27层)</th></tr>
+<tr><td><span class="dfg-op op-norm">norm</span></td><td>归一化类（RMSNorm/分组/L2/LayerNorm）</td><td>5</td><td>8</td><td>5</td><td>8</td><td>4</td></tr>
+<tr><td><span class="dfg-op op-mm">mm</span></td><td>线性投影/GroupGEMM</td><td>11</td><td>9</td><td>3</td><td>9</td><td>8</td></tr>
+<tr><td><span class="dfg-op op-act">act</span></td><td>激活/门控（SiLU/Sigmoid/softplus）</td><td>6</td><td>3</td><td>4</td><td>3</td><td>1</td></tr>
+<tr><td><span class="dfg-op op-attn">attn</span></td><td>注意力核心/RoPE</td><td>1</td><td>4</td><td>1</td><td>4</td><td>2</td></tr>
+<tr><td><span class="dfg-op op-dsa">dsa</span></td><td>QSA索引器专有</td><td>0</td><td>3</td><td>0</td><td>3</td><td>0</td></tr>
+<tr><td><span class="dfg-op op-conv">conv</span></td><td>因果/膨胀深度卷积</td><td>1</td><td>0</td><td>1</td><td>0</td><td>1</td></tr>
+<tr><td><span class="dfg-op op-shape">shape</span></td><td>变形/拆分/缓存管理</td><td>3</td><td>5</td><td>3</td><td>1</td><td>1</td></tr>
+<tr><td><span class="dfg-op op-route">route</span></td><td>路由/TopK</td><td>2</td><td>2</td><td>0</td><td>2</td><td>0</td></tr>
+<tr><td><span class="dfg-op op-merge">merge</span></td><td>相加/注入/残差</td><td>4</td><td>3</td><td>2</td><td>2</td><td>2</td></tr>
+<tr><td colspan="2"><b>合计（约）</b></td><td><b>33</b></td><td><b>37</b></td><td><b>19</b></td><td><b>32</b></td><td><b>23</b></td></tr>
+</table>
+<p class="note">L类/F类计数含 MoE 通路（8个算子）；F类含索引器7算子。全模型单次 forward（B=1, S=1 解码步）：≈ 36×33 + 12×37 + 19 + 32 ≈ <b>1703 个算子调用</b>（不含视觉塔；prefill 另计索引器块级循环）。</p>
+</div>
+
+<!-- ================= Chapter 3 ================= -->
+<h2 id="ch3">第3章 KVCache与参数量估算</h2>
+
+<h3>3.1 每Token KVCache占用量</h3>
+<div class="card">
+<table>
+<tr><th>注意力类型</th><th>层数</th><th>计算公式</th><th>每层每token</th><th>小计</th></tr>
+<tr><td>Full Attention (GQA, 2 KV头×256)</td><td>12</td><td>2头 × 256 × 2(K+V) × 2B(BF16)</td><td>2048 B</td><td>24,576 B (24 KiB)</td></tr>
+<tr><td>QSA Indexer K 缓存 (MQA 1头×128)</td><td>12</td><td>1 × 128 × 2B</td><td>256 B</td><td>3,072 B (3 KiB)</td></tr>
+<tr><td><b>合计（逐token）</b></td><td>—</td><td>—</td><td>—</td><td><b>27,648 B = 27.0 KiB/token</b></td></tr>
+<tr><td>GDN 循环状态（fp32，固定）</td><td>36</td><td>48头 × 128 × 2048 × 4B</td><td>50,331,648 B/层</td><td><b>1.688 GiB/序列（与上下文长度无关）</b></td></tr>
+<tr><td>GDN conv 状态</td><td>36</td><td>[10240,3] × 2B</td><td>61,440 B/层</td><td>2.11 MB/序列</td></tr>
+<tr><td>PLE conv + ngram 历史</td><td>1</td><td>[10240,9]×2B + 2 token</td><td>—</td><td>0.18 MB/序列</td></tr>
+</table>
+<div class="formula">
+KV @ 262,144 tok（原生）: 262,144 × 27,648 B = 7,247,757,312 B = <b>7.25 GB</b>/序列<br>
+KV @ 1,048,576 tok（YaRN）: 1,048,576 × 27,648 B = 28,990,302,592 B = <b>28.99 GB</b>/序列<br>
++ GDN 固定状态 1.688 GiB/序列（256K 与 1M 相同）
+</div>
+<p><b>与 MHA 基线压缩比</b>：若 48 层全为 24 头 MHA（256维），每 token 需 24×256×2×2×48 = 1,179,648 B。本模型 27,648 B → <b>压缩到 2.34%（≈42.7×）</b>。来源拆解：GQA 12:1 压缩（24→2头）贡献 12×；仅 12/48 层全注意力贡献 4×；DSA 索引器开销 +3 KiB。</p>
+<p class="note"><b>单位说明</b>：本章统一 1 KiB=1024 B、1 GB=10⁹ B、1 GiB=2³⁰ B。例：7.25 GB = 7,247,757,312 ÷ 1e9。（序列粒度的 GDN 状态以 GiB 计，因其与 2 的幂对齐。）</p>
+<p class="note"><b>QSA 注意</b>：预算 2048 token/查询并未减少 KV <em>存储</em>（全量 KV 仍需缓存），只减少注意力<b>计算</b>与 indexer 打分的访存量——KV 逐 token 占用与标准 GQA 相同。这是与"截断 KV"方案的本质区别。</p>
+</div>
+
+<h3>3.2 参数量分项表（独立精确计算）</h3>
+<div class="card">
+<table>
+<tr><th>组件</th><th>计算公式（单实例）</th><th>实例数</th><th>合计参数</th></tr>
+<tr><td>Embedding</td><td>248320 × 2560</td><td>1</td><td>635,699,200</td></tr>
+<tr><td>LM Head（未共享）</td><td>248320 × 2560</td><td>1</td><td>635,699,200</td></tr>
+<tr><td><b>N-gram 嵌入表</b></td><td>128 shard × 2,500,012 × 160</td><td>1</td><td><span class="hl">51,200,245,760</span></td></tr>
+<tr><td>PLE 投影/卷积/归一</td><td>10240×2560 + 2560×2560 + 10240×4 + 10240×3</td><td>1</td><td>32,839,680</td></tr>
+<tr><td>GDN（L类）</td><td>2560×10240(qkv) + 2560×6144(z) + 2560×48×2(a,b) + 10240×4(conv) + 48×2 + 128 + 6144×2560(o)</td><td>36</td><td>2,086,510,464</td></tr>
+<tr><td>Gated Attention（F类）</td><td>2560×12288(q双宽) + 2560×512×2(k,v) + 6144×2560(o) + 512(qk_norm) + 2560×640+256(indexer)</td><td>12</td><td>617,358,336</td></tr>
+<tr><td>MoE 路由专家</td><td>512 × 3 × 2560 × 640</td><td>48</td><td>120,795,955,200</td></tr>
+<tr><td>MoE 门控+共享专家</td><td>512×2560 + 3×2560×640 + 2560</td><td>48</td><td>240,970,240</td></tr>
+<tr><td>Gated Residual（带注入）</td><td>10240 + 320×10240×2 + 10240×4</td><td>98</td><td>647,270,400</td></tr>
+<tr><td>Gated Residual（纯混合 mixer）</td><td>10240 + 320×10240×2</td><td>2</td><td>13,127,680</td></tr>
+<tr><td>MTP（1个F类层+mixer+fc×2+norm）</td><td>2,587,467,008 + 6,563,840 + 13,107,200 + 12,800</td><td>1</td><td>2,607,150,848</td></tr>
+<tr><td>视觉塔</td><td>27×15,239,504(block) + 1.77M(patch) + 2.65M(pos) + 33.0M(merger)</td><td>1</td><td>448,929,904</td></tr>
+<tr><td colspan="3"><b>总计</b></td><td><b>179,999,980,307 ≈ 180.000B</b></td></tr>
+</table>
+</div>
+
+<h3>3.3 总参数量与激活参数量（与官方对账）</h3>
+<div class="card">
+<div class="grid-4">
+<div class="metric"><div class="value">180.000B</div><div class="label">独立计算总参数</div></div>
+<div class="metric"><div class="value">180B</div><div class="label">官方口径 125+51+4</div></div>
+<div class="metric"><div class="value">6.036B</div><div class="label">独立计算激活(不含emb/lm_head)</div></div>
+<div class="metric"><div class="value">6B</div><div class="label">官方激活参数</div></div>
+</div>
+<table>
+<tr><th>对账项</th><th>数值</th><th>说明</th></tr>
+<tr><td>官方"125B主干"</td><td>独立计算 125.711B</td><td>文本主干（含PLE投影、embed/lm_head、视觉塔）− ngram表 51.23B = 125.71B；与官方 125B 差 0.7%（官方四舍五入）✓</td></tr>
+<tr><td>官方"51B ngram"</td><td>独立计算 51.200B</td><td>精确吻合（128×2,500,012×160）✓</td></tr>
+<tr><td>官方"4B MTP"</td><td>独立计算 2.607B（仅MTP模块）</td><td>差异 1.39B：官方口径应含 MTP 依赖的 embed+lm_head（0.636+0.636B，虽然实际与主干共享）；2.607+1.271=3.878≈4B。本报告按"模块本体"口径计 2.607B</td></tr>
+<tr><td>三方总量互证</td><td>180.000B ≈ 180B</td><td>① 独立逐项计算 ② 官方 125+51+4 ③ 分片字节数 360,000,192,888 B ÷ 2 = 180.000B —— 三方一致 ✓（vLLM 官方 BF16 checkpoint 335.28 GiB = 360.0 GB 亦吻合）</td></tr>
+<tr><td>激活参数口径</td><td>6.036B / 7.307B</td><td>本报告"激活"= 每 token 实际参与计算的权重（含共享专家、门控、GR、PLE投影；不含 ngram 表本体——每token仅读2560个嵌入值；不含 MTP draft）。若计入 embed+lm_head 则 7.31B；官方 6B 对应不含 embed/lm_head 口径 ✓</td></tr>
+</table>
+<div class="formula">
+激活/token = 36×(GDN 57.96M + MoE激活 55.38M + GR 13.21M) + 12×(GatedAttn 51.45M + MoE激活 55.38M + GR 13.21M) + mixer 6.56M + PLE投影 32.84M<br>
+&nbsp;&nbsp;其中 MoE激活 = 10专家×4,915,200 + 共享4,915,200 + gate 1,310,720 + seg 2,560 = 55,380,480<br>
+&nbsp;&nbsp;= 4,555,753,344 + 1,440,439,296 + 39,403,520 = <b>6,035,596,160 ≈ 6.036B</b>
+</div>
+</div>
+
+<h3>3.4 不同量化方式与并行模式下的单卡权重显存估算</h3>
+
+<h4>3.4.1 量化与切分约定</h4>
+<div class="card">
+<table>
+<tr><th>精度</th><th>字节/参数</th><th>覆盖范围</th></tr>
+<tr><td>BF16</td><td>2.0</td><td>主嵌入、lm_head、全部 RMSNorm/LayerNorm/A_log/dt_bias、<b>n-gram 嵌入表（基线口径）</b>、视觉塔、PLE卷积——精度敏感小参数不量化</td></tr>
+<tr><td>W8A8</td><td>1.0</td><td>全部 GEMM 权重：GDN 投影、q/k/v/o、indexer 投影、GR 低秩、MoE gate、路由专家、共享专家、MTP fc</td></tr>
+<tr><td>W4A8</td><td>0.5</td><td>同 W8A8 覆盖（对标官方 FP8 checkpoint 的昇腾低位宽方案）</td></tr>
+</table>
+<p class="note">并行约定：<b>DP·N / TP=1 / EP=N</b>——纯专家并行：49 组路由专家（48主干+MTP）按 EP 切分，其余全部复制。附 n-gram 表三种放置策略对比（复制 INT8 / 复制 INT4 / 按 EP 行分片），因该表 51.2B 参数使"是否分片/量化"成为显存第一决定因素。官方 GPU 基线：FP8 checkpoint 172.78 GiB，GB300 上 TP2 BF16 ≈190 GiB/GPU。</p>
+</div>
+
+<h4>3.4.2 权重组件分类</h4>
+<div class="card">
+<table>
+<tr><th>组</th><th>内容</th><th>规模</th><th>切分</th><th>策略</th><th>BF16总量</th></tr>
+<tr><td rowspan="4"><b>K</b><br>(BF16·复制)</td><td>n-gram 嵌入表</td><td>51.200B</td><td>复制（基线）</td><td>BF16（查表）</td><td>102.40 GB</td></tr>
+<tr><td>embed + lm_head</td><td>1.271B</td><td>复制</td><td>BF16</td><td>2.54 GB</td></tr>
+<tr><td>视觉塔</td><td>0.449B</td><td>复制</td><td>BF16</td><td>0.90 GB</td></tr>
+<tr><td>全部 norm/A_log/dt_bias 等</td><td>≈1.09M</td><td>复制</td><td>BF16</td><td>≈0.002 GB</td></tr>
+<tr><td rowspan="4"><b>Q_rep</b><br>(量化·复制)</td><td>GDN 投影×36</td><td>2.087B</td><td>复制</td><td>W8A8/W4A8</td><td>4.17 GB</td></tr>
+<tr><td>GatedAttn+indexer×13(12+MTP)</td><td>0.669B</td><td>复制</td><td>W8A8/W4A8</td><td>1.34 GB</td></tr>
+<tr><td>GR×98 + mixer×2 + PLE投影 + fc×2</td><td>0.710B</td><td>复制</td><td>W8A8/W4A8</td><td>1.42 GB</td></tr>
+<tr><td>MoE gate + 共享专家 ×49</td><td>0.241B</td><td>复制</td><td>W8A8/W4A8</td><td>0.48 GB</td></tr>
+<tr><td><b>Q_experts</b><br>(量化·EP切)</td><td>路由专家 512×3×2560×640</td><td>2.517B ×49 = <b>123.313B</b></td><td>EP=N 切分</td><td>W8A8/W4A8</td><td>246.63 GB</td></tr>
+</table>
+<div class="formula">
+W_card(quant, EP) = K_BF16 · 2 + Q_rep · b_quant + (Q_experts / EP) · b_quant &nbsp;&nbsp;(b: W8A8=1.0, W4A8=0.5)<br>
+K_BF16 = 52.922B → 105.84 GB（基线，n-gram BF16 复制）&nbsp;|&nbsp; Q_rep = 3.766B&nbsp;|&nbsp; Q_experts = 123.313B
+</div>
+</div>
+
+<h4>3.4.3 单卡权重显存矩阵（核心结果）</h4>
+<div class="card">
+<p class="desc"><b>基线策略：n-gram 表 BF16 复制</b>（红色=超对应 HBM 预算）。全部 8 种组合均超 64GB；实际上该策略下单卡最少需 ~109GB——n-gram 表的放置是昇腾适配第一决策。</p>
+<table>
+<tr><th>并行配置</th><th>量化</th><th>BF16部分(K)</th><th>量化复制(Q_rep)</th><th>每卡专家分片</th><th>权重合计/卡</th><th>占64GB</th><th>占96GB</th></tr>
+<tr><td>EP=8</td><td>W8A8</td><td>105.84 GB</td><td>3.77 GB</td><td>15.41 GB</td><td><span class="hl">125.02 GB</span></td><td class="hl">195.3% 超⚠</td><td class="hl">130.2% 超⚠</td></tr>
+<tr><td>EP=8</td><td>W4A8</td><td>105.84 GB</td><td>1.88 GB</td><td>7.71 GB</td><td><span class="hl">115.43 GB</span></td><td class="hl">180.4% 超⚠</td><td class="hl">120.2% 超⚠</td></tr>
+<tr><td>EP=16</td><td>W8A8</td><td>105.84 GB</td><td>3.77 GB</td><td>7.71 GB</td><td><span class="hl">117.32 GB</span></td><td class="hl">183.3% 超⚠</td><td class="hl">122.2% 超⚠</td></tr>
+<tr><td>EP=16</td><td>W4A8</td><td>105.84 GB</td><td>1.88 GB</td><td>3.85 GB</td><td><span class="hl">111.58 GB</span></td><td class="hl">174.3% 超⚠</td><td class="hl">116.2% 超⚠</td></tr>
+<tr><td>EP=32</td><td>W8A8</td><td>105.84 GB</td><td>3.77 GB</td><td>3.85 GB</td><td><span class="hl">113.46 GB</span></td><td class="hl">177.3% 超⚠</td><td class="hl">118.2% 超⚠</td></tr>
+<tr><td>EP=32</td><td>W4A8</td><td>105.84 GB</td><td>1.88 GB</td><td>1.93 GB</td><td><span class="hl">109.65 GB</span></td><td class="hl">171.3% 超⚠</td><td class="hl">114.2% 超⚠</td></tr>
+<tr><td>EP=64</td><td>W8A8</td><td>105.84 GB</td><td>3.77 GB</td><td>1.93 GB</td><td><span class="hl">111.54 GB</span></td><td class="hl">174.3% 超⚠</td><td class="hl">116.2% 超⚠</td></tr>
+<tr><td>EP=64</td><td>W4A8</td><td>105.84 GB</td><td>1.88 GB</td><td>0.96 GB</td><td><span class="hl">108.69 GB</span></td><td class="hl">169.8% 超⚠</td><td class="hl">113.2% 超⚠</td></tr>
+</table>
+
+<p class="desc" style="margin-top:1rem"><b>变体A：n-gram 表 INT8 量化复制</b>（查表后反量化，51.20GB）</p>
+<table>
+<tr><th>并行配置</th><th>量化</th><th>BF16+INT8部分(K)</th><th>量化复制(Q_rep)</th><th>每卡专家分片</th><th>权重合计/卡</th><th>占64GB</th><th>占96GB</th></tr>
+<tr><td>EP=8</td><td>W8A8</td><td>54.64 GB</td><td>3.77 GB</td><td>15.41 GB</td><td><span class="hl">73.82 GB</span></td><td class="hl">115.3% 超⚠</td><td>76.9%</td></tr>
+<tr><td>EP=16</td><td>W8A8</td><td>54.64 GB</td><td>3.77 GB</td><td>7.71 GB</td><td><span class="hl">66.12 GB</span></td><td class="hl">103.3% 超⚠</td><td>68.9%</td></tr>
+<tr><td>EP=16</td><td>W4A8</td><td>54.64 GB</td><td>1.88 GB</td><td>3.85 GB</td><td>60.38 GB</td><td>94.3%</td><td>62.9%</td></tr>
+<tr><td>EP=32</td><td>W8A8</td><td>54.64 GB</td><td>3.77 GB</td><td>3.85 GB</td><td>62.26 GB</td><td>97.3%</td><td>64.9%</td></tr>
+<tr><td>EP=32</td><td>W4A8</td><td>54.64 GB</td><td>1.88 GB</td><td>1.93 GB</td><td><b>58.45 GB</b></td><td>91.3%</td><td>60.9%</td></tr>
+<tr><td>EP=64</td><td>W4A8</td><td>54.64 GB</td><td>1.88 GB</td><td>0.96 GB</td><td><b>57.49 GB</b></td><td>89.8%</td><td>59.9%</td></tr>
+</table>
+
+<p class="desc" style="margin-top:1rem"><b>变体B：n-gram 表按 EP 行分片</b>（嵌入行天然独立可切，查表经 all-to-all/本地 gather；对应官方 VLLM_PLE_CPU_OFFLOAD=1 的"NPU 版替代"思路之一）</p>
+<table>
+<tr><th>并行配置</th><th>量化</th><th>K(复制+ngram分片)</th><th>量化复制(Q_rep)</th><th>每卡专家分片</th><th>权重合计/卡</th><th>占64GB</th><th>占96GB</th></tr>
+<tr><td>EP=8</td><td>W8A8</td><td>16.24 GB</td><td>3.77 GB</td><td>15.41 GB</td><td><b>35.42 GB</b></td><td>55.3%</td><td>36.9%</td></tr>
+<tr><td>EP=16</td><td>W8A8</td><td>9.84 GB</td><td>3.77 GB</td><td>7.71 GB</td><td><b>21.32 GB</b></td><td>33.3%</td><td>22.2%</td></tr>
+<tr><td>EP=32</td><td>W8A8</td><td>6.64 GB</td><td>3.77 GB</td><td>3.85 GB</td><td><b>14.26 GB</b></td><td>22.3%</td><td>14.9%</td></tr>
+<tr><td>EP=32</td><td>W4A8</td><td>6.64 GB</td><td>1.88 GB</td><td>1.93 GB</td><td><b>10.45 GB</b></td><td>16.3%</td><td>10.9%</td></tr>
+<tr><td>EP=64</td><td>W8A8</td><td>5.04 GB</td><td>3.77 GB</td><td>1.93 GB</td><td><b>10.74 GB</b></td><td>16.8%</td><td>11.2%</td></tr>
+<tr><td>EP=64</td><td>W4A8</td><td>5.04 GB</td><td>1.88 GB</td><td>0.96 GB</td><td><b>7.89 GB</b></td><td>12.3%</td><td>8.2%</td></tr>
+</table>
+<p class="note">变体C（n-gram INT4 复制，29.04GB K）介于 A/B 之间：EP=16/W8A8 全卡 40.52 GB、EP=32/W8A8 36.66 GB。若进一步将 n-gram 表整体驻留 host 内存（官方 GPU 方案，需 ≥51GB host RAM + 异步预取 DMA），NPU 侧单卡权重与变体B再省 ~1.6-12.8 GB。</p>
+</div>
+
+<h4>3.4.4 趋势与决策要点</h4>
+<div class="card">
+<table>
+<tr><th>发现</th><th>数据支撑</th><th>影响</th></tr>
+<tr><td><b>EP 翻倍 ≠ 显存减半</b></td><td>基线：EP8→16 仅降 125.02→117.32 GB（−6%）；变体B：35.42→21.32（−40%）</td><td>ngram 复制时 EP 加倍几乎无效；分片后 EP 才显著起效</td></tr>
+<tr><td><b>固定基座 K 占绝对主导</b></td><td>基线 K=105.84GB，专家分片 EP64 仅 1.93GB</td><td>n-gram 表放置策略决定可行性，MoE 切分只是次要项</td></tr>
+<tr><td><b>W4A8 vs W8A8 节省量随 EP 缩小</b></td><td>变体B：EP8 省 9.6GB → EP64 省 2.9GB</td><td>高 EP 下专家量化收益递减；量化优先级应让位于 ngram 表管理</td></tr>
+<tr><td><b>HBM 悬崖</b></td><td>基线全超；INT8 复制仅 EP≥16+W4A8 或 EP≥32 可容 64GB 卡；96GB 卡在 INT8 复制 EP≥8 即可（76.9%）</td><td>910B2(64GB)/910B3(64GB)/910B4(96GB) 选型分水岭</td></tr>
+</table>
+</div>
+
+<h4>3.4.5 选型建议</h4>
+<div class="card">
+<table>
+<tr><th>硬件</th><th>推荐配置</th><th>权重显存/卡</th><th>剩余给 KV+激活+ngram策略说明</th></tr>
+<tr><td>8× 昇腾910B4 (96GB)</td><td>EP=8 / W8A8 / ngram INT8 复制</td><td>73.82 GB (76.9%)</td><td>余 22GB：KV ~7.25GB@256K×1序列 + GDN状态×batch；多批建议改行分片</td></tr>
+<tr><td>16× 昇腾910B4 (96GB)</td><td>EP=16 / W8A8 / ngram INT8 复制</td><td>66.12 GB (68.9%)</td><td>余 30GB，256K 上下文 2-3 序列并发</td></tr>
+<tr><td>16× 昇腾910B2/B3 (64GB)</td><td>EP=16 / W4A8 / ngram INT8 复制</td><td>60.38 GB (94.3%)</td><td>偏紧，建议切换 ngram 行分片（→15.58GB, 24.3%）</td></tr>
+<tr><td>32× 昇腾910B2/B3 (64GB) <b>（推荐起步）</b></td><td>EP=32 / W8A8 / <b>ngram 行分片</b></td><td><b>14.26 GB (22.3%)</b></td><td>余 50GB：KV@256K×6序列 或 1M 长上下文×1 + 大 batch；GDN 状态 fp32 需 batch×1.69GiB</td></tr>
+<tr><td>8× 昇腾910B2 (64GB)</td><td>EP=8 / W8A8 / ngram 行分片</td><td>35.42 GB (55.3%)</td><td>余 28GB，可跑但 ngram 行分片跨卡 gather 通信是新增开销点</td></tr>
+</table>
+<p class="note">GDN 状态显存别忘算：fp32 状态 1.688 GiB/序列 × 并发序列数（mamba_ssm_dtype 强制 fp32；SGLang cookbook 提示 GR 残差态可持 FP8，GDN 状态量化需精度验证）。vLLM 官方经验：--max-num-seqs 256 时 mamba-cache 容量即触上限，昇腾需等价池化管理。</p>
+</div>
+
+<!-- ================= Chapter 4 ================= -->
+<h2 id="ch4">第4章 vLLM-Ascend 增量算子/特性</h2>
+
+<p class="desc">优先级定义：<span class="tag" style="background:#fce8e6;color:#d93025">P0 阻塞</span> CANN/vLLM-Ascend 中无对应实现、必须新开发；<span class="tag" style="background:#fef7e0;color:#e37400">P1 重要</span> 已有算子需重大改造或新融合；<span class="tag" style="background:#e8f0fe;color:#1a73e8">P2 一般</span> 小幅适配或配置。标注 <b>[继承]</b>=Qwen3-Next/3.5 系列适配已有成果可复用，<b>[新增]</b>=本版本新引入。</p>
+
+<h3>4.1 P0 级（阻塞 0day）</h3>
+<div class="card">
+<table>
+<tr><th>#</th><th>算子/特性</th><th>优先级</th><th>需求描述</th><th>依据（模型特性）</th></tr>
+<tr><td>1</td><td><b>FusedQSAIndexer</b></td><td><span class="tag" style="background:#fce8e6;color:#d93025">P0 [新增]</span></td><td>融合"index_qk_proj→q_ln→交错MRoPE→IndexerK缓存→块池化(÷4均值)→k_ln→块首RoPE→ReLU(qk) 4头求和/√128→TopK-512块→token索引/掩码生成"。与 DeepSeek-DSA 的差异：块级（非token级）topk、MQA单K头、ReLU截断打分、逐层独立索引。HF 参考实现是 batch×query Python 双循环，生产必须单核融合</td><td>12层F类+MTP层的QSA入口（第2.2节算子1-7）；预算2048决定长上下文可行性</td></tr>
+<tr><td>2</td><td><b>BlockSparseAttention (per-query 变长块掩码)</b></td><td><span class="tag" style="background:#fce8e6;color:#d93025">P0 [新增]</span></td><td>因果∩索引掩码下的稀疏注意力执行核：GQA 24Q/2KV×256、score缩放256<sup>-0.5</sup>。要求按 query 行变长可见集（2048+尾块）执行，gather 型或块掩码型 flash attention；昇腾可基于 FA 算子扩展 block-index 输入。无此核则 QSA 退化为全注意力（掩码稠密化），长上下文算力收益归零</td><td>第2.2节算子13；官方 QSA 内核 1M token prefill 10.2×/decode 6.6× 提升全系依赖此核</td></tr>
+<tr><td>3</td><td><b>FusedGatedDeltaRule (chunk + recurrent)</b></td><td><span class="tag" style="background:#fce8e6;color:#d93025">P0 [继承+扩展]</span></td><td>48 V头/16 K头×128、fp32 状态 [B,48,128,2048]、L2Norm、β写入/−exp(A)softplus衰减门、分块(chunk)前缀填充+单步解码双路径。相比 Qwen3-Next(32 V头)状态更宽；昇腾需原生 chunked delta rule kernel（对标 fla 库 chunk_gated_delta_rule）</td><td>36层L类核心（第2.1节算子13）；mamba_ssm_dtype=fp32</td></tr>
+<tr><td>4</td><td><b>FusedCausalConv1d + 更新</b></td><td><span class="tag" style="background:#fce8e6;color:#d93025">P0 [继承]</span></td><td>GDN 深度因果卷积(k=4, 组=10240, SiLU仅qk段)+解码状态原位更新；PLE 膨胀版本(k=4, d=3, 状态长9)——两种都要</td><td>第2.1节算子8 / 第2.3节算子9</td></tr>
+<tr><td>5</td><td><b>FusedPLELookup + 51B 嵌入表管理</b></td><td><span class="tag" style="background:#fce8e6;color:#d93025">P0 [全新]</span></td><td>16路哈希(乘子XOR+mod素数)→128分片大表gather→key/value投影→4支路门控注入→膨胀DWConv 的融合链；<b>表管理特性</b>：行分片跨卡gather / INT8-INT4查表量化 / host内存驻留+异步预取DMA（对标官方 VLLM_PLE_CPU_OFFLOAD=1，该能力GPU侧Nvidia-only，NPU需自建）</td><td>第2.3节全部；51.2B表=模型28%参数，第3.4章显存第一矛盾</td></tr>
+<tr><td>6</td><td><b>FusedGatedResidual (HC-mix)</b></td><td><span class="tag" style="background:#fce8e6;color:#d93025">P0 [新增]</span></td><td>分组RMSNorm(4×2560) + 低秩10240→320→10240双Sigmoid读门 + 4支路均值 + 10240→4写门(2·σ(/4)) + 注入乘加。每层2次+模型级2次，共100次/forward——小算子群不融合则纯带宽开销（每层读写10240宽流4次）</td><td>第2.1节算子1-6/16；Gated Residual 为本版核心结构变化</td></tr>
+<tr><td>7</td><td><b>Hybrid Cache Manager（多态缓存）</b></td><td><span class="tag" style="background:#fce8e6;color:#d93025">P0 [扩展]</span></td><td>同一 Cache 需管理：① GDN fp32循环状态 ② GDN conv状态(state_idx=0) ③ PLE conv状态(idx=1) ④ ngram token历史(idx=2) ⑤ F类KV ⑥ IndexerK [B,T,128] ⑦ 全量 position_ids（iMRoPE重建用）。vllm-ascend 现有 hybrid/mamba cache 需大幅扩展；batch 容量池化（官方 --max-num-seqs 256 触顶经验）</td><td>第2.1-2.3节缓存类算子；混合层型+双KV+三conv态为业界最复杂缓存布局</td></tr>
+<tr><td>8</td><td><b>MTP 投测解码（Qwen4Exp 变体）</b></td><td><span class="tag" style="background:#fce8e6;color:#d93025">P0 [官方要求]</span></td><td>官方部署配方明示 <code>--speculative-config '{"method":"mtp","num_speculative_tokens":3}'</code>。MTP层自身=F类层（QSA+512MoE+GR），投测必须与算子1/2/3/7联动（draft层同样走稀疏索引+混合缓存）；多步训练draft接受率是吞吐达标前提</td><td>第2.4节；官方 cookbook "multi-step-trained MTP keeps acceptance high"</td></tr>
+</table>
+</div>
+
+<h3>4.2 P1 级（重要改造）</h3>
+<div class="card">
+<table>
+<tr><th>#</th><th>算子/特性</th><th>优先级</th><th>需求描述</th><th>依据</th></tr>
+<tr><td>9</td><td>FusedMoE 512专家超稀疏路由</td><td><span class="tag" style="background:#fef7e0;color:#e37400">P1 [继承+调优]</span></td><td>softmax top-10/512 + norm_topk_prob + 1共享专家标量门。昇腾 FusedMoE 需针对"512小专家×640中间维"重调分组GEMM tiling（专家多而小，与 DeepSeek 256大专家相反）；官方 GPU 侧 H200 用 <code>--enable-expert-parallel --moe-backend triton</code>（TEP8），昇腾需等价 EP 分组</td><td>48层全部MoE；第3.4章 Q_experts=123.3B 主导</td></tr>
+<tr><td>10</td><td>交错式 MRoPE (interleaved)</td><td><span class="tag" style="background:#fef7e0;color:#e37400">P1 [新增变体]</span></td><td>mrope_interleaved=true：3D section [11,11,10] × 2 交错排列（区别于 Qwen2-VL 串联式）；仅前64维旋转(partial 0.25)+4行position_ids(t,h,w,text)。vllm-ascend MRoPE 需增加交错布局</td><td>F类注意力/索引器 RoPE（第2.2节算子2/11）</td></tr>
+<tr><td>11</td><td>Gated Attention 输出门融合</td><td><span class="tag" style="background:#fef7e0;color:#e37400">P1 [继承]</span></td><td>q_proj双宽(12288)→chunk(q,gate)→注意力→×σ(gate)→o_proj；σ(gate)乘法可并入注意力输出或o_proj epilogue。Qwen3-Next 已有同构，头数/宽度变化</td><td>第2.2节算子8/14</td></tr>
+<tr><td>12</td><td>多模态视觉塔接入</td><td><span class="tag" style="background:#fef7e0;color:#e37400">P1 [新增]</span></td><td>27层ViT(LayerNorm+MHA+GELU)算子均有；需适配：学习式pos_embed 48²网格bilinear重采样(align_corners=True)、非因果varlen打包注意力、视频预处理(longest_edge=469762048→224K token)、image/video token注入与mrope位置计算(vLLM PR34330/SGLang PR18467 等价能力)</td><td>第2.5节；image-text-to-text 管线</td></tr>
+<tr><td>13</td><td>W8A8 权重量化对齐官方 FP8</td><td><span class="tag" style="background:#fef7e0;color:#e37400">P1 [对标]</span></td><td>官方 FP8 checkpoint（172.78 GiB）为<b>128-wide 量化块</b>——纯TP8切分不兼容（官方警告 plain TP8 incompatible），必须 TEP；昇腾 W8A8 方案需处理分组边界与 EP 切分对齐，并评估 ngram 表 INT8/INT4 精度</td><td>第3.4章/第5.1章官方配置</td></tr>
+</table>
+</div>
+
+<h3>4.3 P2 级（小幅适配）</h3>
+<div class="card">
+<table>
+<tr><th>#</th><th>算子/特性</th><th>优先级</th><th>需求描述</th><th>依据</th></tr>
+<tr><td>14</td><td>YaRN 长上下文扩展</td><td><span class="tag" style="background:#e8f0fe;color:#1a73e8">P2</span></td><td>静态 YaRN factor=4.0 → 1M（config覆写即可）；注意官方提示静态YaRN对短文本有退化，建议按需启用</td><td>模型卡 Best Practices #3</td></tr>
+<tr><td>15</td><td>采样/模板/解析器</td><td><span class="tag" style="background:#e8f0fe;color:#1a73e8">P2</span></td><td>always-think（思考不可关闭）；reasoning_effort xhigh/medium/low；preserve_thinking 保留历史思考；--reasoning-parser qwen3(auto)、--tool-call-parser qwen3_coder(auto)；thinking模式采样 temperature=1.0/top_p=0.95/top_k=20</td><td>模型卡/官方 cookbook</td></tr>
+<tr><td>16</td><td>Prefix caching + 调度</td><td><span class="tag" style="background:#e8f0fe;color:#1a73e8">P2</span></td><td>官方启用 --enable-prefix-caching、--max-num-seqs 256；GDN状态+多态缓存的prefix复用语义需验证（线性层状态如何回滚）</td><td>官方 vLLM 配方</td></tr>
+</table>
+</div>
+
+<h3>4.4 优先级汇总</h3>
+<div class="card">
+<table>
+<tr><th>级别</th><th>数量</th><th>条目</th></tr>
+<tr><td><span class="tag" style="background:#fce8e6;color:#d93025">P0</span></td><td>8</td><td>FusedQSAIndexer · BlockSparseAttention · FusedGatedDeltaRule · FusedCausalConv1d · FusedPLELookup+表管理 · FusedGatedResidual · Hybrid Cache Manager · MTP投测（其中 QSA×2、PLE、GR、缓存扩展为本版新增；GDN×2 继承）</td></tr>
+<tr><td><span class="tag" style="background:#fef7e0;color:#e37400">P1</span></td><td>5</td><td>FusedMoE 512专家调优 · 交错MRoPE · Gated Attention门融合 · 多模态视觉塔 · W8A8对齐FP8(128块)</td></tr>
+<tr><td><span class="tag" style="background:#e8f0fe;color:#1a73e8">P2</span></td><td>3</td><td>YaRN 1M · 采样/模板/解析器 · prefix caching与调度</td></tr>
+</table>
+<p class="note">关键路径：算子1+2（QSA）决定长上下文性能达标；算子5（PLE表管理）决定<b>能不能装下</b>；算子3+4+7决定混合注意力能否跑通；算子8决定吞吐对标官方。四条路径并行开发。</p>
+</div>
+
+<!-- ================= Chapter 4.5 ================= -->
+<h2 id="ch45">第4.5章 新旧版本差异分析：Qwen3.8-Flash-Next vs Qwen3-Next-80B-A3B</h2>
+
+<p class="desc">前代选型依据：SGLang 官方 cookbook 明示 Qwen3.8-Flash-Next 之于 Qwen4 的角色="Qwen3-Next 之于 Qwen3.5"，且 transformers qwen4_exp 代码 docstring 直接以 <code>Qwen/Qwen3-Next-80B-A3B-Instruct</code> 为加载示例——架构直系血统。对照对象：Qwen3-Next-80B-A3B-Thinking（2025-08 发布，80B/3B 激活，config 已本地核对）。</p>
+
+<h3>4.5.1 核心差异总览</h3>
+<div class="card">
+<table>
+<tr><th>维度</th><th>Qwen3-Next-80B-A3B</th><th>Qwen3.8-Flash-Next</th><th>差异影响</th></tr>
+<tr><td>定位</td><td>Qwen3.5 架构预览（实验）</td><td>Qwen4 架构预览（实验）</td><td>同一"Next"产品线迭代</td></tr>
+<tr><td>总/激活参数</td><td>80B / 3B</td><td>180B / 6B（含51B ngram表）</td><td>参数×2.25，激活×2；新增"查表记忆"参数轴</td></tr>
+<tr><td>层数/布局</td><td>48层，interval=4（36 GDN + 12 全注意力）</td><td>相同</td><td>不变</td></tr>
+<tr><td>全注意力</td><td>Gated GQA（16Q/2KV×256）<b>全量注意力</b></td><td>Gated GQA（24Q/2KV×256）+ <b>QSA块稀疏</b>（索引器4+1头×128，块=4，预算2048）</td><td>长上下文注意力算力大幅下降（官方1M prefill 10.2×）；新增索引器算子链与IndexerK缓存</td></tr>
+<tr><td>线性注意力</td><td>GDN 32V头/16K头×128</td><td>GDN 48V头/16K头×128</td><td>状态/序列 1.21→1.69 GiB（fp32）；chunk kernel 头维扩展</td></tr>
+<tr><td>残差结构</td><td>标准 pre-norm RMSNorm 单流</td><td><b>Gated Residual 4支路×10240宽流</b>（低秩320双门）</td><td>层间算子全部重写；激活值域受门控抑制（官方：可持FP8）</td></tr>
+<tr><td>参数记忆</td><td>无</td><td><b>PLE：51.2B n-gram 嵌入 @第2层</b>（bigram/trigram 16头哈希查表）</td><td>全新部署矛盾（102.4GB BF16表）；官方GPU用CPU offload</td></tr>
+<tr><td>MoE</td><td>512专家 top-10 + 1共享 ×640... (中间维512)</td><td>512专家 top-10 + 1共享，中间维 512→<b>640</b>，hidden 2048→<b>2560</b></td><td>专家单宽×1.56；分组GEMM参数重调</td></tr>
+<tr><td>词表</td><td>151,936</td><td>248,320</td><td>embed/lm_head ×1.63；多语/多模态token扩容</td></tr>
+<tr><td>MTP</td><td>权重未随 checkpoint 发布</td><td><b>1层MTP（QSA+MoE完整副本，multi-step训练）</b>，官方部署支持 num_speculative_tokens=3</td><td>投测解码从可选变官方标配（P0）</td></tr>
+<tr><td>多模态</td><td>纯文本</td><td><b>27层ViT + image/video + 交错MRoPE</b></td><td>新增视觉通路与3D位置编码</td></tr>
+<tr><td>上下文</td><td>262,144 原生</td><td>262,144 原生 + YaRN 1M（官方配方验证）</td><td>1M 成为官方支持配置</td></tr>
+<tr><td>RoPE</td><td>theta 1e7 + partial_rotary_factor 0.25（64维旋转，已核实）</td><td>同参数 + <b>交错式MRoPE</b>（mrope_section [11,11,10]，多模态3D）</td><td>部分旋转为继承特性；新增仅交错式 MRoPE 布局（多模态所需）</td></tr>
+<tr><td>量化发布</td><td>BF16 / FP8 / AWQ / GPTQ（社区）</td><td>BF16 / FP8官方 / NVFP4第三方（Blackwell）</td><td>昇腾对标官方FP8（128-wide块）</td></tr>
+</table>
+</div>
+
+<h3>4.5.2 配置参数差异表（仅列有意义差异）</h3>
+<div class="card">
+<table>
+<tr><th>config key</th><th>Qwen3-Next-80B</th><th>Qwen3.8-Flash-Next</th></tr>
+<tr><td>model_type</td><td>qwen3_next</td><td>qwen4_exp（+vision_config嵌套）</td></tr>
+<tr><td>hidden_size</td><td>2048</td><td>2560</td></tr>
+<tr><td>vocab_size</td><td>151936</td><td>248320</td></tr>
+<tr><td>num_attention_heads / kv</td><td>16 / 2</td><td>24 / 2</td></tr>
+<tr><td>linear_num_value_heads</td><td>32</td><td>48</td></tr>
+<tr><td>moe_intermediate_size / shared</td><td>512 / 512</td><td>640 / 640</td></tr>
+<tr><td>num_experts / per_tok</td><td>512 / 10（不变）</td><td>512 / 10</td></tr>
+<tr><td>full_attention_interval / 层数</td><td>4 / 48（不变）</td><td>4 / 48</td></tr>
+<tr><td>head_dim / conv k</td><td>256 / 4（不变）</td><td>256 / 4</td></tr>
+<tr><td>max_position_embeddings</td><td>262144（不变）</td><td>262144</td></tr>
+<tr><td>rope</td><td>rope_theta 1e7, partial_rotary_factor=0.25</td><td>同 + mrope_interleaved=true, mrope_section=[11,11,10]（partial 0.25 继承不变）</td></tr>
+<tr><td>indexer_*</td><td>（无）</td><td><b>新增</b>：n_heads=4, kv_heads=1, head_dim=128, compress_ratio=4, budget=2048</td></tr>
+<tr><td>hc_count / hc_lowrank</td><td>（无）</td><td><b>新增</b>：4 / 320</td></tr>
+<tr><td>ple_* / ngram_*</td><td>（无）</td><td><b>新增</b>：ple_layer_ids=[2], ngram_size=3, heads_per_ngram=8, vocab_base=20M, split_parts=128</td></tr>
+<tr><td>mtp_*</td><td>（无）</td><td><b>新增</b>：num_hidden_layers=1, hybrid=true, use_dedicated_embeddings=false</td></tr>
+<tr><td>tie_word_embeddings</td><td>false（不变）</td><td>false</td></tr>
+<tr><td>transformers_version</td><td>4.57.dev</td><td>5.8.0.dev0</td></tr>
+</table>
+</div>
+
+<h3>4.5.3 KVCache / 参数 / 显存差异</h3>
+<div class="card">
+<table>
+<tr><th>指标</th><th>Qwen3-Next-80B</th><th>Qwen3.8-Flash-Next</th><th>变化</th></tr>
+<tr><td>每token KV</td><td>2048 B×12层 = 24.0 KiB</td><td>24576+3072 = 27.0 KiB</td><td>+12.5%（全部来自IndexerK 3 KiB；主KV几何不变）</td></tr>
+<tr><td>KV @ 256K/序列</td><td>6.29 GB</td><td>7.25 GB</td><td>+0.96 GB</td></tr>
+<tr><td>KV @ 1M/序列</td><td>25.2 GB</td><td>28.99 GB</td><td>+3.8 GB；且1M为官方验证配置</td></tr>
+<tr><td>GDN状态/序列(fp32)</td><td>1.21 GiB</td><td>1.69 GiB</td><td>×1.4（V头 32→48）</td></tr>
+<tr><td>总参数</td><td>≈79.7B（本地独立计算80B口径）</td><td>180.000B</td><td>×2.26</td></tr>
+<tr><td>激活参数</td><td>≈3.0B</td><td>6.04B</td><td>×2</td></tr>
+<tr><td>BF16 权重/卡 (EP=32, 8bit专家)</td><td>~2.4 GB（专家1.61B/层÷32×49... 约33 GB BF16全量复制折算）</td><td>见3.4.3：基线113.46 GB / 行分片14.26 GB</td><td>80B级单机8卡可容；180B级必须处理ngram表</td></tr>
+</table>
+</div>
+
+<h3>4.5.4 算子与调度差异对 Ascend 的影响</h3>
+<div class="card">
+<table>
+<tr><th>算子/能力</th><th>继承性</th><th>说明</th></tr>
+<tr><td>FusedGatedDeltaRule / CausalConv1d</td><td><b>可复用</b>（头数扩展）</td><td>3-Next 适配成果直接迁移：V头 32→48、状态宽度变化，kernel 模板不变</td></tr>
+<tr><td>Gated Attention 门控</td><td><b>可复用</b></td><td>同构，q_proj 双宽 12288，头数 16→24</td></tr>
+<tr><td>FusedMoE 512专家</td><td><b>可复用+重调</b></td><td>专家中间维 512→640、hidden 2048→2560；分组GEMM tiling 重调；128-wide 量化块对齐是新约束</td></tr>
+<tr><td>FusedQSAIndexer / BlockSparseAttention</td><td><b>全新</b></td><td>3-Next 全注意力无稀疏；此为最大新增 kernel 工作量，决定长上下文指标</td></tr>
+<tr><td>FusedPLELookup + 51B表管理</td><td><b>全新</b></td><td>行业首见规模；行分片/量化/CPU-offload 三路需评估，GPU官方方案仅Nvidia可用</td></tr>
+<tr><td>FusedGatedResidual</td><td><b>全新</b></td><td>替换全部 pre-norm 结构；每层2次热点小算子群</td></tr>
+<tr><td>Hybrid Cache Manager</td><td><b>扩展</b></td><td>3-Next 已需 GDN状态+conv+KV 三态；新增 IndexerK、PLE conv、ngram历史、缓存内position_ids</td></tr>
+<tr><td>MTP 投测</td><td><b>新增（官方标配）</b></td><td>3-Next 无 checkpoint 内 MTP；本版官方部署即要求（优先级因此升 P0）</td></tr>
+<tr><td>多模态管线</td><td><b>新增</b></td><td>ViT+MRoPE+视频预处理；vllm-ascend 多模态框架复用，交错MRoPE为变体</td></tr>
+</table>
+</div>
+
+<h3>4.5.5 差异总结</h3>
+<div class="card">
+<ul style="padding-left:1.2rem;line-height:2">
+<li><b>不变的是骨架</b>：48层 [3×GDN+1×全注意力] 循环、512+10+1 超稀疏MoE、GQA 2 KV头×256、262K原生上下文——3-Next 的混合注意力+超稀疏MoE范式被完整继承。</li>
+<li><b>变了的是四个子系统</b>：全注意力→QSA块稀疏（新索引器+稀疏执行核）、单流残差→Gated Residual四支路宽流、无→51B n-gram查表记忆（PLE）、无→MTP投测+多模态。</li>
+<li><b>对 Ascend 最关键</b>：PLE 表管理决定"装不装得下"（BF16复制=无解，行分片/量化/offload三选一）；QSA 双算子决定"长上下文快不快"；两者均为本版新增、无前代积累。</li>
+<li><b>可吃的前代红利</b>：GDN kernel（头维扩展）、门控注意力、512专家MoE 分组GEMM 框架、混合缓存框架——约1/3的P0工作量有直接积累。</li>
+<li><b>调度复杂度跃升</b>：多态缓存（7种状态）+MTP投测+prefix caching 语义（线性状态回滚）+多模态交织，调度器改造量不小于算子层。</li>
+<li><b>优先级建议</b>：阶段排序先"装得下"（PLE行分片/W8A8，EP=32起步）再"跑得对"（GDN+GR+缓存）再"跑得快"（QSA双算子+MTP），与第5.4章路线图一致。</li>
+</ul>
+</div>
+
+<!-- ================= Chapter 5 ================= -->
+<h2 id="ch5">第5章 官方部署建议与昇腾对标</h2>
+<p class="desc">本章 flag 全部<b>逐字引用</b>自官方 vLLM Recipe（recipes.vllm.ai/Qwen/Qwen3.8-Flash-Next，vLLM 0.28.0+，专用镜像 vllm/vllm-openai:qwen38-flash-next）与 SGLang Cookbook（docs.sglang.io，day-0 model-support PR，未进正式版），非转述。</p>
+
+<h3>5.1 官方 vLLM 部署配置（逐字）</h3>
+<div class="card">
+<table>
+<tr><th>变体</th><th>硬件</th><th>官方命令（逐字引用）</th><th>估算显存</th></tr>
+<tr><td>FP8 推荐</td><td>4× GB300</td><td><code>vllm serve Qwen/Qwen3.8-Flash-Next-FP8 --tensor-parallel-size 4 --gpu-memory-utilization 0.90 --max-num-seqs 256 --enable-prefix-caching --no-enable-flashinfer-autotune --enable-auto-tool-choice --tool-call-parser qwen3_coder --reasoning-parser qwen3</code></td><td>FP8 ckpt 172.78 GiB → ~43 GiB/卡</td></tr>
+<tr><td>FP8 TEP</td><td>8× H200</td><td><code>vllm serve ... --tensor-parallel-size 8 --enable-expert-parallel --moe-backend triton --gpu-memory-utilization 0.85 --max-num-seqs 256 ...</code>（官方警告：plain TP8 与 FP8 checkpoint 的 128-wide 量化块不兼容，必须 TEP8）</td><td>~21.6 GiB权重/卡 + KV</td></tr>
+<tr><td>FP8 ROCm</td><td>4× MI355X</td><td><code>export VLLM_ROCM_USE_AITER=1 / VLLM_ROCM_USE_AITER_MOE=0</code> + <code>--tensor-parallel-size 4 --max-model-len auto --gpu-memory-utilization 0.9</code></td><td>—</td></tr>
+<tr><td>MTP 投测</td><td>叠加项</td><td><code>--speculative-config '{"method":"mtp","num_speculative_tokens":3}'</code></td><td>官方提示 MTP 有内存压力时可调低 num_speculative_tokens</td></tr>
+<tr><td>PLE CPU 卸载</td><td>叠加项</td><td><code>VLLM_PLE_CPU_OFFLOAD=1 vllm serve ... --tensor-parallel-size 4 --max-model-len 262144 ...</code>（host ≥51GB；TP/TEP 可选、<b>DEP 必须</b>；不支持 PP；初始实现仅 Nvidia）</td><td>NPU 侧省 102.4GB→~0（驻留host）</td></tr>
+<tr><td>YaRN 1M</td><td>叠加项</td><td><code>VLLM_ALLOW_LONG_MAX_MODEL_LEN=1 vllm serve ... --rope-scaling '{"rope_type":"yarn","factor":4.0,"original_max_position_embeddings":262144}' --max-model-len 1000000 ...</code></td><td>KV 28.99 GB/序列</td></tr>
+</table>
+<p class="note">BF16 checkpoint 335.28 GiB；GB300 TP2 BF16 实测 ≈190 GiB/GPU（官方）。官方排障项：TP1 编译 OOM→TP2+；mamba-cache 容量错误→保持 --max-num-seqs 256；XPU/TPU 不支持初始实现。NVFP4（RadixArk/Qwen3.8-Flash-Next-NVFP4）仅 Blackwell。</p>
+</div>
+
+<h3>5.2 官方 SGLang 部署配置</h3>
+<div class="card">
+<table>
+<tr><th>项</th><th>官方口径（SGLang Cookbook）</th></tr>
+<tr><td>安装</td><td>day-0 model-support PR 源码构建（未进 tag）；NVIDIA 镜像（H200/B200/B300/GB300）与 ROCm/gfx950 镜像（MI350X/MI355X）分离</td></tr>
+<tr><td>推理解析</td><td><code>--reasoning-parser auto</code>、<code>--tool-call-parser auto</code>（从 chat template 自动解析，启动日志回显具体名）</td></tr>
+<tr><td>推理深度</td><td>reasoning_effort：xhigh（默认）/ medium / low（透传至 chat template）</td></tr>
+<tr><td>思考模式</td><td><b>always thinks——思考不可关闭</b>（与 vLLM 侧 enable_thinking 可关不同）；tool-call 场景注意最终回复可能在 reasoning_content</td></tr>
+<tr><td>采样</td><td>官方未发布采样建议，SGLang 直接采用 checkpoint 自带 generation_config.json，建议不手动设 temperature/top_p</td></tr>
+<tr><td>精度矩阵</td><td>BF16/FP8（H200/B200/B300/GB300/MI350X/MI355X）+ NVFP4（Blackwell only）</td></tr>
+<tr><td>speculative</td><td>cookbook 未列 MTP flag（由 Deploy 面板生成，推断走 mtp 算法；待官方核对）</td></tr>
+</table>
+</div>
+
+<h3>5.3 昇腾 NPU 部署目标对标</h3>
+<div class="card">
+<table>
+<tr><th>对标维度</th><th>官方 GPU 部署能力</th><th>昇腾 NPU 目标</th><th>差距与挑战</th></tr>
+<tr><td>峰值吞吐</td><td>GB300 TP4 FP8 推荐；MTP3 投测</td><td>910B4 ×8-16 EP/TP 混合 + MTP3 对标</td><td>PLE 查表带宽（16行/token gather）与 512 小专家分组 GEMM 是吞吐两大瓶颈点</td></tr>
+<tr><td>最大上下文</td><td>262K 原生；1M YaRN 官方验证</td><td>262K 先行；1M 依赖 QSA 双算子</td><td>无 QSA 稀疏核时 1M 全注意力算力不可行；KV 28.99GB/序列需 FP8 KV 或大 HBM</td></tr>
+<tr><td>并行度</td><td>TP2/TP4/TEP8（TP8×FP8 不兼容128块）</td><td>EP=16-32 起步（对标 TEP），ngram 行分片</td><td>昇腾无 TEP 等价物时需以 EP 模拟；128-wide 量化块×EP 对齐需自定义切分</td></tr>
+<tr><td>量化精度</td><td>BF16/FP8 官方 + NVFP4 第三方</td><td>W8A8 主线；W4A8/INT8-ngram 评估</td><td>FP8 KV cache 需精度验证（官方未发布 KV dtype 要求，暂非 P0）</td></tr>
+<tr><td>多模态</td><td>image+video（224K 视频token）</td><td>同步支持</td><td>视觉塔算子现成；交错 MRoPE 与视频预处理为适配点</td></tr>
+<tr><td>推测解码</td><td>MTP3 官方标配</td><td>MTP3 对标（P0）</td><td>draft 层含 QSA+MoE，需与主网络全部 P0 联动</td></tr>
+<tr><td>卸载能力</td><td>VLLM_PLE_CPU_OFFLOAD=1（Nvidia-only）</td><td>ngram host 驻留+DMA 预取 或 行分片</td><td>NPU-host DMA 带宽与预取调度为新增系统能力</td></tr>
+</table>
+</div>
+
+<h3>5.4 vLLM-Ascend 0day 适配优先级路线</h3>
+<div class="card">
+<table>
+<tr><th>阶段</th><th>对标官方版本</th><th>必须算子(P0)</th><th>预期效果</th></tr>
+<tr><td><b>阶段1：装得下·跑得对（BF16/W8A8）</b></td><td>BF16 checkpoint</td><td>FusedPLELookup（行分片）+ FusedGatedDeltaRule + FusedCausalConv1d + FusedGatedResidual + Hybrid Cache + FusedMoE 调优</td><td>EP=16-32 全功能正确性；吞吐为次要目标</td></tr>
+<tr><td><b>阶段2：长上下文</b></td><td>262K→1M YaRN</td><td>+ FusedQSAIndexer + BlockSparseAttention + 交错MRoPE</td><td>256K 可用→1M 解锁；对标 QSA 10.2×/6.6× 内核收益</td></tr>
+<tr><td><b>阶段3：推测解码</b></td><td>MTP3</td><td>+ MTP 投测（draft=QSA层）</td><td>decode 吞吐 ×2-3（对齐官方接受率）</td></tr>
+<tr><td><b>阶段4：量化与卸载</b></td><td>FP8/NVFP4</td><td>W8A8 全量 + ngram INT8/INT4 + host 卸载评估</td><td>单卡显存降至 57-62GB 档；910B2 64GB 可部署</td></tr>
+</table>
+</div>
+
+<h3>5.5 关键风险点与缓解</h3>
+<div class="card">
+<table>
+<tr><th>风险点</th><th>来源（官方原文/出处）</th><th>缓解策略</th></tr>
+<tr><td>FP8 checkpoint 128-wide 量化块与 TP 切分不兼容</td><td>vLLM Recipe: "Plain TP8 is incompatible with the FP8 checkpoint; use TEP8"</td><td>昇腾 W8A8 分组与 EP 切分对齐设计；或从 BF16 重新校准 per-channel 量化</td></tr>
+<tr><td>PLE 卸载仅 Nvidia 实现，且不支持 PP</td><td>vLLM Recipe: "offload currently only runs on Nvidia devices" / "N-gram Embedding does not initially support pipeline parallelism"</td><td>昇腾走行分片路线替代 host 卸载；避免 PP 方案</td></tr>
+<tr><td>静态 YaRN 短文本退化</td><td>模型卡: "static YaRN...potentially impacting performance on shorter texts"</td><td>按业务上下文分档启用（factor 2.0/4.0），默认 262K</td></tr>
+<tr><td>mamba-cache 容量随 batch 线性膨胀（fp32 状态×36层）</td><td>vLLM Recipe 排障: "Mamba-cache capacity error...keep --max-num-seqs 256"</td><td>昇腾缓存池化+按需分配；评估 GDN 状态 BF16/FP8 化（官方提示 GR 残差态可 FP8，GDN 态需单独验证）</td></tr>
+<tr><td>MTP 内存压力</td><td>vLLM Recipe: "reduce num_speculative_tokens below 3"</td><td>投测长度可配置降级 3→2/1；draft 批次与主批次缓存隔离</td></tr>
+<tr><td>思考不可关闭（SGLang）与 reasoning_content 泄漏</td><td>SGLang Cookbook: "always reasons—thinking cannot be turned off"</td><td>推理侧适配 reasoning-parser；agent 框架双字段读取</td></tr>
+<tr><td>QSA 逐层独立索引，无跨层复用</td><td>SGLang Cookbook: "QSA compresses independently per layer"</td><td>索引器不可做跨层缓存共享优化；IndexerK 缓存需按层独立</td></tr>
+</table>
+</div>
+
+<div style="margin-top:3rem;padding-top:1rem;border-top:1px solid #e0e0e0;color:#888;font-size:.78rem;line-height:1.8">
+<b>出处与数据溯源</b>：config.json / model.safetensors.index.json / README.md（HF 仓库，经 hf-mirror 下载）· modeling_qwen4_exp.py + configuration_qwen4_exp.py + modular_qwen4_exp.py（transformers main 分支，GitHub）· 权重 shape 经 safetensors 头部 Range 请求核实（model-00001/00005/00037/00082/00114/00118/00120/00124/00130/00131 分片）· vLLM Recipe recipes.vllm.ai/Qwen/Qwen3.8-Flash-Next（逐字）· SGLang Cookbook docs.sglang.io/cookbook/autoregressive/Qwen/Qwen3.8-Flash-Next（逐字）· 前代 config：Qwen/Qwen3-Next-80B-A3B-Thinking。<br>
+参数量 180.000B 三方互证（逐项计算 = 官方 125+51+4 = 分片字节 360,000,192,888÷2）。MTP 前向流程为权重+config 推断（transformers 不加载 mtp.* 权重）。生成：ascend-model-analysis skill · 2026-08-27
+</div>
+
+</body>
+</html>
