@@ -1,0 +1,5 @@
+M,N,K,LayoutTagA,LayoutTagB,DTagA,DTagB,DTagC,KernelTag
+128,256,1024,RowMajor,ColumnMajor,half,half,half,CommonMatmul
+1300,2568,10241,RowMajor,ColumnMajor,half,half,half,CommonMatmul
+1300,2568,10241,ColumnMajor,RowMajor,half,half,half,CommonMatmul
+1302,2565,10241,ColumnMajor,RowMajor,float,float,float,CommonMatmul

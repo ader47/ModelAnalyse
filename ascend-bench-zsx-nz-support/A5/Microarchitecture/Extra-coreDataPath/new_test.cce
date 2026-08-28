@@ -1,0 +1,1422 @@
+#ifdef __CCE_KT_TEST__
+#define __aicore__
+#else
+#define __aicore__ [aicore]
+#endif
+
+#include <cstdint>
+#include <iostream>
+#include <stdio.h>
+#include <stdlib.h>
+#include <time.h>
+
+
+#define FUN_ARGS(T) \
+__gm__ T *aic_input, __gm__ T *aic_output, __gm__ T *aiv_input, __gm__ T *aiv_output, int32_t blockDim, int32_t intrinsicRepeatTimes, int32_t addr_offset, int32_t magic, \
+int32_t burst_num_L1, int32_t burst_len_L1, int32_t left_padding_count_L1, int32_t right_padding_count_L1, int32_t data_select_bit_L1, int32_t l2_cache_ctl_L1, int32_t burst_src_stride_L1, int32_t burst_dst_stride_L1, \
+int32_t burst_num_UB, int32_t burst_len_UB, int32_t left_padding_count_UB, int32_t right_padding_count_UB, int32_t data_select_bit_UB, int32_t l2_cache_ctl_UB, int32_t burst_src_stride_UB, int32_t burst_dst_stride_UB, \
+int32_t n_size, int32_t m_size, int32_t loop_dst_stride, int32_t loop_src_stride, int32_t L0CToGm_l2_cache_ctl, int32_t clip_relu_pre, int32_t unit_flag_ctl, int32_t quant_pre, int32_t relu_pre, int32_t split_en, int32_t NZ2ND_en, int32_t quant_post, int32_t relu_post, int32_t clip_relu_post, int32_t loop_enhance_en, int32_t eltwise_op, int32_t eltwise_antq_en, int32_t loop_enhance_merge_en, int32_t C0_pad_en, int32_t wino_post_en, int32_t broadcast_en, int32_t NZ2DN_en, \
+int32_t loop1_src_stride, int32_t l2_cache_ctrl_mode, int32_t n_value, int32_t d_value, int32_t loop4_src_stride, int32_t smallc0_en, \
+uint32_t nd_num, uint32_t loop2_dst_stride, uint32_t loop3_dst_stride, uint32_t loop4_dst_stride, \
+uint32_t loop3_size_FIXP, uint32_t loop3_src_stride_FIXP, uint32_t loop3_invalid_para_FIXP, uint32_t loop3_dst_stride_FIXP, \
+__gm__ uint8_t *ffts_addr
+
+#define FUN_ARGS_CALL() \
+aic_input, aic_output, aiv_input, aiv_output, blockDim, intrinsicRepeatTimes, addr_offset, magic, \
+burst_num_L1, burst_len_L1, left_padding_count_L1, right_padding_count_L1, data_select_bit_L1, l2_cache_ctl_L1, burst_src_stride_L1, burst_dst_stride_L1, \
+burst_num_UB, burst_len_UB, left_padding_count_UB, right_padding_count_UB, data_select_bit_UB, l2_cache_ctl_UB, burst_src_stride_UB, burst_dst_stride_UB, \
+n_size, m_size, loop_dst_stride, loop_src_stride, L0CToGm_l2_cache_ctl, clip_relu_pre, unit_flag_ctl, quant_pre, relu_pre, split_en, NZ2ND_en, quant_post, relu_post, clip_relu_post, loop_enhance_en, eltwise_op, eltwise_antq_en, loop_enhance_merge_en, C0_pad_en, wino_post_en, broadcast_en, NZ2DN_en,  \
+loop1_src_stride, l2_cache_ctrl_mode, n_value, d_value, loop4_src_stride, smallc0_en, \
+nd_num, loop2_dst_stride, loop3_dst_stride, loop4_dst_stride, \
+loop3_size_FIXP, loop3_src_stride_FIXP, loop3_invalid_para_FIXP, loop3_dst_stride_FIXP, \
+ffts_addr
+
+#ifdef __DAV_C310_CUBE__
+
+class AicBase {
+public:
+    // 声明虚函数，这会导致类增加一个虚表指针 (vptr)
+    virtual __aicore__ __gm__ half* get_addr(int32_t index, int32_t offset) const = 0;
+};
+
+
+class AicTestClass : public AicBase {
+public:
+    // 指向 Global Memory 的 half 类型数据的指针数组
+    __gm__ half* m_ptrArray[32];
+
+    // 测试for循环对性能的影响
+    __forceinline__ __aicore__ AicTestClass(__gm__ half* basePtr) {
+        for (int i = 0; i < 32; i++) {
+            // 让数组里的每个指针指向基地址之后的某个位置
+            m_ptrArray[i] = (i == 16) ? basePtr : basePtr + (i * 512); 
+        }
+    }
+
+    virtual __aicore__ __gm__ half* get_addr(int32_t index, int32_t offset) const override {
+        return m_ptrArray[index] + offset;
+    }
+
+};
+
+template<typename T>
+__attribute__((always_inline)) inline __aicore__ void overhead_test_aic(FUN_ARGS(T)){
+    volatile int32_t t_1 = burst_num_L1;
+    volatile int32_t t_2 = burst_len_L1;
+    volatile int32_t t_3 = left_padding_count_L1;
+    volatile int32_t t_4 = right_padding_count_L1;
+    volatile int32_t t_5 = data_select_bit_L1;
+    volatile int32_t t_6 = l2_cache_ctl_UB;
+    volatile int32_t t_7 = burst_src_stride_L1;
+    volatile int32_t t_8 = l2_cache_ctrl_mode;
+    volatile int32_t t_10 = n_value;
+    volatile int32_t t_11 = d_value;
+    volatile int32_t t_12 = loop4_src_stride;
+    volatile int32_t t_13 = smallc0_en;
+    volatile int32_t t_14 = loop3_src_stride_FIXP;
+    volatile int32_t t_15 = loop3_invalid_para_FIXP;
+    volatile int32_t t_16 = loop3_dst_stride_FIXP;
+    volatile int32_t t_17 = n_size;
+    volatile int32_t t_18 = m_size;
+    volatile int32_t t_19 = loop_dst_stride;
+    volatile int32_t t_20 = left_padding_count_UB;
+
+    AicTestClass myManager(aic_input);
+    __gm__ half* t_addr = myManager.get_addr(30,10240);
+    __cbuf__ T* localL1 = (__cbuf__ T*)get_imm(0);
+
+    copy_gm_to_cbuf_align_v2(
+        localL1,  // __cbuf__ half *dst_addr
+        t_addr,  // __gm__ half *src_addr
+        0, // uint8_t sid
+        0, // uint32_t burst_num
+        0, // uint32_t burst_len
+        0,  // uint8_t left_padding_count
+        0, // uint8_t right_padding_count
+        0, // bool data_select_bit
+        0, // uint8_t l2_cache_ctl
+        0, // uint64_t burst_src_stride
+        0 // uint32_t burst_dst_stride
+    );
+
+}
+
+template<typename T>
+__attribute__((always_inline)) inline __aicore__ void GM_TO_L1(FUN_ARGS(T)){
+    set_atomic_none();
+
+    int32_t core_idx = get_block_idx();
+
+    int64_t datasize = burst_num_L1 * burst_len_L1; // 指令单位：Byte
+    int64_t offset = datasize / sizeof(T); // 偏移 单位:element
+    int64_t addr_stride = offset + addr_offset; // 添加额外偏移后每条指令从首地址开始的偏移
+    int64_t total_offset = addr_stride * intrinsicRepeatTimes; // 每个核的总偏移量
+
+    __gm__ T* src = (__gm__ T*)aic_input + (int64_t)(core_idx * total_offset); // 每个核分配不同的起始地址
+    __cbuf__ T* localL1 = (__cbuf__ T*)get_imm(0);
+
+    for (int repeat_test = 0; repeat_test < intrinsicRepeatTimes; ++repeat_test) {
+        copy_gm_to_cbuf_align_v2(
+            localL1,  // __cbuf__ half *dst_addr
+            src,  // __gm__ half *src_addr
+            0, // uint8_t sid
+            burst_num_L1, // uint32_t burst_num
+            burst_len_L1, // uint32_t burst_len
+            left_padding_count_L1,  // uint8_t left_padding_count
+            right_padding_count_L1, // uint8_t right_padding_count
+            data_select_bit_L1, // bool data_select_bit
+            l2_cache_ctl_L1, // uint8_t l2_cache_ctl
+            burst_src_stride_L1, // uint64_t burst_src_stride
+            burst_dst_stride_L1 // uint32_t burst_dst_stride
+        );
+
+        src = (__gm__ T*)src + addr_stride;  // 每个核在自己的地址范围内做偏移
+    }
+    pipe_barrier(PIPE_ALL);
+}
+
+template<typename T>
+__attribute__((always_inline)) inline __aicore__ void GM_TO_L1_CacheHit(FUN_ARGS(T)){
+    set_atomic_none();
+
+    int32_t core_idx = get_block_idx();
+
+    int64_t datasize = burst_num_L1 * burst_len_L1; // 指令单位：Byte
+    int64_t offset = datasize / sizeof(T); // 偏移 单位:element
+    int64_t addr_stride = offset + addr_offset; // 添加额外偏移后每条指令从首地址开始的偏移
+
+    __gm__ T* src = (__gm__ T*)aic_input + (int64_t)(core_idx * addr_stride); // 每个核分配不同的起始地址,仅间隔单指令距离
+    __cbuf__ T* localL1 = (__cbuf__ T*)get_imm(0);
+
+    for (int repeat_test = 0; repeat_test < intrinsicRepeatTimes; ++repeat_test) {
+        copy_gm_to_cbuf_align_v2(
+            localL1,  // __cbuf__ half *dst_addr
+            src,  // __gm__ half *src_addr
+            0, // uint8_t sid
+            burst_num_L1, // uint32_t burst_num
+            burst_len_L1, // uint32_t burst_len
+            left_padding_count_L1,  // uint8_t left_padding_count
+            right_padding_count_L1, // uint8_t right_padding_count
+            data_select_bit_L1, // bool data_select_bit
+            l2_cache_ctl_L1, // uint8_t l2_cache_ctl
+            burst_src_stride_L1, // uint64_t burst_src_stride
+            burst_dst_stride_L1 // uint32_t burst_dst_stride
+        );
+    }
+    pipe_barrier(PIPE_ALL);
+}
+
+template<typename T>
+__attribute__((always_inline)) inline __aicore__ void GM_TO_L1_latency(FUN_ARGS(T)){
+    set_atomic_none();
+
+    int32_t core_idx = get_block_idx();
+
+    int64_t datasize = burst_num_L1 * burst_len_L1; // 指令单位：Byte
+    int64_t offset = datasize / sizeof(T); // 偏移 单位:element
+    int64_t addr_stride = offset + addr_offset; // 添加额外偏移后每条指令从首地址开始的偏移
+    int64_t total_offset = addr_stride * intrinsicRepeatTimes; // 每个核的总偏移量
+
+    if (addr_stride < 512) {
+        addr_stride = 512; // 保证最小512Byte的偏移
+    }
+
+    __gm__ T* src = (__gm__ T*)aic_input + (int64_t)(core_idx * total_offset); // 每个核分配不同的起始地址
+    __cbuf__ T* localL1 = (__cbuf__ T*)get_imm(0);
+
+    for (int repeat_test = 0; repeat_test < intrinsicRepeatTimes; ++repeat_test) {
+        copy_gm_to_cbuf_align_v2(
+            localL1,  // __cbuf__ half *dst_addr
+            src,  // __gm__ half *src_addr
+            0, // uint8_t sid
+            burst_num_L1, // uint32_t burst_num
+            burst_len_L1, // uint32_t burst_len
+            left_padding_count_L1,  // uint8_t left_padding_count
+            right_padding_count_L1, // uint8_t right_padding_count
+            data_select_bit_L1, // bool data_select_bit
+            l2_cache_ctl_L1, // uint8_t l2_cache_ctl
+            burst_src_stride_L1, // uint64_t burst_src_stride
+            burst_dst_stride_L1 // uint32_t burst_dst_stride
+        );
+        
+        //src = (__gm__ T*)src + addr_stride;  // 每个核在自己的地址范围内做偏移
+        pipe_barrier(PIPE_ALL);
+    }
+    pipe_barrier(PIPE_ALL);
+}
+
+[aicore] static inline uint64_t set_set_loop3_para(uint64_t loop3size, uint64_t loop3SrcStride, uint64_t loop3DstStride)
+{
+    uint64_t Xt = 0;
+    Xt |= (loop3size & 0xffff);
+    Xt |= (loop3SrcStride & 0xffff) << 16;
+    Xt |= (loop3DstStride & 0xffffffff) << 32;
+    return Xt;
+}
+
+template<typename T>
+__attribute__((always_inline)) inline __aicore__ void L0C_TO_GM(FUN_ARGS(T)){
+    set_atomic_none();
+
+    int32_t core_idx = get_block_idx();
+
+    int64_t datasize = n_size * loop_dst_stride * sizeof(float); // 指令单位：Byte
+    int64_t offset = datasize / sizeof(float); // 偏移 单位:element
+    int64_t addr_stride = offset + addr_offset; // 添加额外偏移后每条指令从首地址开始的偏移
+    int64_t total_offset = addr_stride * intrinsicRepeatTimes; // 每个核的总偏移量
+    
+    __gm__ T* dst = (__gm__ T*)aic_output + (int64_t)(core_idx * total_offset); // 每个核分配不同的起始地址
+      
+    __cc__ float* L0C_Buf = (__cc__ float*)get_imm(0);
+
+    uint64_t loop3Config = set_set_loop3_para(loop3_size_FIXP, 0, 0);
+    set_loop3_para(loop3Config);
+
+    for (int repeat_test = 0; repeat_test < intrinsicRepeatTimes; ++repeat_test) {
+        copy_matrix_cc_to_gm(
+            dst,  //  __gm__ half *dst_addr
+            L0C_Buf,  //  __cc__ float *src_addr
+            0,  //  uint8_t sid
+            n_size, //  uint16_t n_size
+            m_size, //  uint16_t m_size
+            loop_dst_stride, //  uint32_t loop_dst_stride
+            loop_src_stride, //  uint16_t loop_src_stride
+            L0CToGm_l2_cache_ctl, //  uint8_t l2_cache_ctl
+            clip_relu_pre, //  uint8_t clip_relu_pre
+            unit_flag_ctl, //  uint8_t unit_flag_ctl
+            quant_pre, //  uint64_t quant_pre
+            relu_pre, //  uint8_t relu_pre
+            (bool)split_en, //  bool split_en
+            (bool)NZ2ND_en, //  bool NZ2ND_en
+            quant_post, //  uint64_t quant_post
+            relu_post, //  uint8_t relu_post
+            (bool)clip_relu_post, //  bool clip_relu_post
+            (bool)loop_enhance_en, //  bool loop_enhance_en
+            eltwise_op, //  uint8_t eltwise_op
+            (bool)eltwise_antq_en, //  bool eltwise_antq_en
+            (bool)loop_enhance_merge_en, //  bool loop_enhance_merge_en
+            (bool)C0_pad_en, //  bool C0_pad_en
+            (bool)wino_post_en, //  bool wino_post_en
+            (bool)broadcast_en, //  bool broadcast_en
+            (bool)NZ2DN_en //  bool NZ2DN_en
+        );
+
+        dst = (__gm__ T*)dst + addr_stride;
+    }
+    
+    pipe_barrier(PIPE_ALL);
+}
+
+template<typename T>
+__attribute__((always_inline)) inline __aicore__ void GM_TO_L1_AND_L0C_TO_GM(FUN_ARGS(T)){
+    set_atomic_none();
+
+    int32_t core_idx = get_block_idx() * get_subblockdim() + get_subblockid();
+
+    int64_t datasize = n_size * m_size * sizeof(float); // 指令单位：Byte
+    int64_t offset = datasize / sizeof(float); // 偏移 单位:element
+    int64_t addr_stride = offset + addr_offset; // 添加额外偏移后每条指令从首地址开始的偏移
+    int64_t total_offset = addr_stride * intrinsicRepeatTimes; // 每个核的总偏移量
+    
+    __gm__ T* dst = (__gm__ T*)aic_output + (int64_t)(core_idx * total_offset); // 每个核分配不同的起始地址
+    __gm__ T* src = (__gm__ T*)aic_input + (int64_t)(core_idx * total_offset); // 每个核分配不同的起始地址
+
+    __cbuf__ T* localL1 = (__cbuf__ T*)get_imm(0);
+    __cc__ float* L0C_Buf = (__cc__ float*)get_imm(0);
+
+    for (int repeat_test = 0; repeat_test < intrinsicRepeatTimes; ++repeat_test) {
+        if (core_idx % 2 == 0) {
+            copy_gm_to_cbuf_align_v2(
+                localL1,  // __cbuf__ half *dst_addr
+                src,  // __gm__ half *src_addr
+                0, // uint8_t sid
+                burst_num_L1, // uint32_t burst_num
+                burst_len_L1, // uint32_t burst_len
+                left_padding_count_L1,  // uint8_t left_padding_count
+                right_padding_count_L1, // uint8_t right_padding_count
+                data_select_bit_L1, // bool data_select_bit
+                l2_cache_ctl_L1, // uint8_t l2_cache_ctl
+                burst_src_stride_L1, // uint64_t burst_src_stride
+                burst_dst_stride_L1 // uint32_t burst_dst_stride
+            );
+
+            src = (__gm__ T*)src + addr_stride;  // 每个核在自己的地址范围内做偏移
+        } else {
+            if (repeat_test % 10 == 0) {
+                copy_matrix_cc_to_gm(
+                    dst,  //  __gm__ half *dst_addr
+                    L0C_Buf,  //  __cc__ float *src_addr
+                    0,  //  uint8_t sid
+                    n_size, //  uint16_t n_size
+                    m_size, //  uint16_t m_size
+                    loop_dst_stride, //  uint32_t loop_dst_stride
+                    loop_src_stride, //  uint16_t loop_src_stride
+                    L0CToGm_l2_cache_ctl, //  uint8_t l2_cache_ctl
+                    clip_relu_pre, //  uint8_t clip_relu_pre
+                    unit_flag_ctl, //  uint8_t unit_flag_ctl
+                    quant_pre, //  uint64_t quant_pre
+                    relu_pre, //  uint8_t relu_pre
+                    split_en, //  bool split_en
+                    NZ2ND_en, //  bool NZ2ND_en
+                    quant_post, //  uint64_t quant_post
+                    relu_post, //  uint8_t relu_post
+                    clip_relu_post, //  bool clip_relu_post
+                    loop_enhance_en, //  bool loop_enhance_en
+                    eltwise_op, //  uint8_t eltwise_op
+                    eltwise_antq_en, //  bool eltwise_antq_en
+                    loop_enhance_merge_en, //  bool loop_enhance_merge_en
+                    C0_pad_en, //  bool C0_pad_en
+                    wino_post_en, //  bool wino_post_en
+                    broadcast_en, //  bool broadcast_en
+                    NZ2DN_en //  bool NZ2DN_en
+                );
+
+                dst = (__gm__ T*)dst + addr_stride;
+            }
+        }
+    }
+    
+    pipe_barrier(PIPE_ALL);
+}
+
+
+
+template<typename T>
+__attribute__((always_inline)) inline __aicore__ void GM_TO_L1_ND2NZ(FUN_ARGS(T)){
+    set_atomic_none();
+
+    int32_t align_core_idx = get_block_idx();
+
+    int64_t datasize = n_value * loop1_src_stride * sizeof(T);
+    int64_t offset = datasize / sizeof(T);
+    int64_t addr_stride = offset + addr_offset; // 每条指令之间间隔
+    int64_t total_offset = addr_stride * intrinsicRepeatTimes; // 每个核的总偏移量
+    __gm__ T* src = (__gm__ T*)aic_input + (int64_t)(align_core_idx * total_offset);
+      
+    __cbuf__ T* localL1 = (__cbuf__ T*)get_imm(0);
+
+    // 构造mte2 nd2nz 入参
+    typedef union {
+        struct {
+                uint16_t nd_num;  // [15:0]
+                uint16_t loop2_dst_stride;    // [31:16]
+                uint16_t loop3_dst_stride;    // [47:32]
+                uint16_t loop4_dst_stride;    // [63:48]
+            } fields;
+        uint64_t value;
+    } mte2_nz_para_t;
+
+    // 使用示例
+    mte2_nz_para_t nd2nz_para;
+    nd2nz_para.fields.nd_num = nd_num;
+    nd2nz_para.fields.loop2_dst_stride = loop2_dst_stride;
+    nd2nz_para.fields.loop3_dst_stride = loop3_dst_stride;
+    nd2nz_para.fields.loop4_dst_stride = loop4_dst_stride;
+    set_mte2_nz_para(nd2nz_para.value);
+
+    for (int repeat_test = 0; repeat_test < intrinsicRepeatTimes; ++repeat_test) {
+        copy_gm_to_cbuf_multi_nd2nz(
+            localL1, // __cbuf__ half *dst_addr
+            src, // __gm__ half *src_addr
+            0, // uint8_t sid
+            loop1_src_stride, // uint64_t loop1_src_stride
+            l2_cache_ctrl_mode, // uint8_t l2_cache_ctrl_mode
+            n_value, // uint16_t n_value
+            d_value, // int32_t d_value
+            loop4_src_stride, // uint64_t loop4_src_stride
+            smallc0_en // bool smallc0_en
+        );
+
+        src = (__gm__ T*)src + addr_stride;
+    }
+    pipe_barrier(PIPE_ALL);
+}
+
+template<typename T>
+__attribute__((always_inline)) inline __aicore__ void GM_TO_L1_ND2NZ_CacheHit(FUN_ARGS(T)){
+    set_atomic_none();
+
+    int32_t align_core_idx = get_block_idx();
+
+    int64_t datasize = n_value * loop1_src_stride * sizeof(T);
+    int64_t offset = datasize / sizeof(T);
+    int64_t addr_stride = offset + addr_offset; // 每条指令之间额外偏移
+    __gm__ T* src = (__gm__ T*)aic_input + (int64_t)(align_core_idx * addr_stride);
+      
+    __cbuf__ T* localL1 = (__cbuf__ T*)get_imm(0);
+
+    // 构造mte2 nd2nz 入参
+    typedef union {
+        struct {
+                uint16_t nd_num;  // [15:0]
+                uint16_t loop2_dst_stride;    // [31:16]
+                uint16_t loop3_dst_stride;    // [47:32]
+                uint16_t loop4_dst_stride;    // [63:48]
+            } fields;
+        uint64_t value;
+    } mte2_nz_para_t;
+
+    // 使用示例
+    mte2_nz_para_t nd2nz_para;
+    nd2nz_para.fields.nd_num = nd_num;
+    nd2nz_para.fields.loop2_dst_stride = loop2_dst_stride;
+    nd2nz_para.fields.loop3_dst_stride = loop3_dst_stride;
+    nd2nz_para.fields.loop4_dst_stride = loop4_dst_stride;
+    set_mte2_nz_para(nd2nz_para.value);
+
+    for (int repeat_test = 0; repeat_test < intrinsicRepeatTimes; ++repeat_test) {
+        copy_gm_to_cbuf_multi_nd2nz(
+            localL1, // __cbuf__ half *dst_addr
+            src, // __gm__ half *src_addr
+            0, // uint8_t sid
+            loop1_src_stride, // uint64_t loop1_src_stride
+            l2_cache_ctrl_mode, // uint8_t l2_cache_ctrl_mode
+            n_value, // uint16_t n_value
+            d_value, // int32_t d_value
+            loop4_src_stride, // uint64_t loop4_src_stride
+            smallc0_en // bool smallc0_en
+        );
+    }
+    pipe_barrier(PIPE_ALL);
+}
+
+template<typename T>
+__attribute__((always_inline)) inline __aicore__ void GM_TO_L1_ND2NZ_latency(FUN_ARGS(T)){
+    set_atomic_none();
+
+    int32_t align_core_idx = get_block_idx();
+
+    int64_t datasize = n_value * loop1_src_stride * sizeof(T); // 指令单位：Byte
+    int64_t offset = datasize / sizeof(T);
+    int64_t addr_stride = offset + addr_offset; // 每条指令之间间隔
+    int64_t total_offset = addr_stride * intrinsicRepeatTimes; // 每个核的总偏移量
+    __gm__ T* src = (__gm__ T*)aic_input + (int64_t)(align_core_idx * addr_stride);
+      
+    __cbuf__ T* localL1 = (__cbuf__ T*)get_imm(0);
+
+    // 构造mte2 nd2nz 入参
+    typedef union {
+        struct {
+                uint16_t nd_num;  // [15:0]
+                uint16_t loop2_dst_stride;    // [31:16]
+                uint16_t loop3_dst_stride;    // [47:32]
+                uint16_t loop4_dst_stride;    // [63:48]
+            } fields;
+        uint64_t value;
+    } mte2_nz_para_t;
+
+    // 使用示例
+    mte2_nz_para_t nd2nz_para;
+    nd2nz_para.fields.nd_num = nd_num;
+    nd2nz_para.fields.loop2_dst_stride = loop2_dst_stride;
+    nd2nz_para.fields.loop3_dst_stride = loop3_dst_stride;
+    nd2nz_para.fields.loop4_dst_stride = loop4_dst_stride;
+    set_mte2_nz_para(nd2nz_para.value);
+
+    for (int repeat_test = 0; repeat_test < intrinsicRepeatTimes; ++repeat_test) {
+        copy_gm_to_cbuf_multi_nd2nz(
+            localL1, // __cbuf__ half *dst_addr
+            src, // __gm__ half *src_addr
+            0, // uint8_t sid
+            loop1_src_stride, // uint64_t loop1_src_stride
+            l2_cache_ctrl_mode, // uint8_t l2_cache_ctrl_mode
+            n_value, // uint16_t n_value
+            d_value, // int32_t d_value
+            loop4_src_stride, // uint64_t loop4_src_stride
+            smallc0_en // bool smallc0_en
+        );
+
+        //src = (__gm__ T*)src + addr_stride;
+
+        pipe_barrier(PIPE_ALL);
+    }
+    pipe_barrier(PIPE_ALL);
+}
+
+template<typename T>
+__attribute__((always_inline)) inline __aicore__ void GM_TO_L1_ND2NZ_V2(FUN_ARGS(T)){
+    set_atomic_none();
+
+    int32_t align_core_idx = get_block_idx();
+
+    int64_t datasize = n_value * loop1_src_stride * sizeof(T); // 指令单位：Byte
+    int64_t offset = datasize / sizeof(T);
+    int64_t addr_stride = offset + addr_offset; // 每条指令之间间隔
+    __gm__ T* src = (__gm__ T*)aic_input + (int64_t)(align_core_idx * addr_stride);
+      
+    __cbuf__ T* localL1 = (__cbuf__ T*)get_imm(0);
+
+    // 构造mte2 nd2nz 入参
+    typedef union {
+        struct {
+                uint16_t nd_num;  // [15:0]
+                uint16_t loop2_dst_stride;    // [31:16]
+                uint16_t loop3_dst_stride;    // [47:32]
+                uint16_t loop4_dst_stride;    // [63:48]
+            } fields;
+        uint64_t value;
+    } mte2_nz_para_t;
+
+    // 使用示例
+    mte2_nz_para_t nd2nz_para;
+    nd2nz_para.fields.nd_num = nd_num;
+    nd2nz_para.fields.loop2_dst_stride = loop2_dst_stride;
+    nd2nz_para.fields.loop3_dst_stride = loop3_dst_stride;
+    nd2nz_para.fields.loop4_dst_stride = loop4_dst_stride;
+    set_mte2_nz_para(nd2nz_para.value);
+
+    for (int repeat_test = 0; repeat_test < intrinsicRepeatTimes; ++repeat_test) {
+        copy_gm_to_cbuf_multi_nd2nz(
+            localL1, // __cbuf__ half *dst_addr
+            src, // __gm__ half *src_addr
+            0, // uint8_t sid
+            loop1_src_stride, // uint64_t loop1_src_stride
+            l2_cache_ctrl_mode, // uint8_t l2_cache_ctrl_mode
+            n_value, // uint16_t n_value
+            d_value, // int32_t d_value
+            loop4_src_stride, // uint64_t loop4_src_stride
+            smallc0_en // bool smallc0_en
+        );
+
+        src = (__gm__ T*)src + (int64_t)(blockDim * addr_stride);
+    }
+    pipe_barrier(PIPE_ALL);
+}
+
+template<typename T>
+__attribute__((always_inline)) inline __aicore__ void GM_TO_L1_ND2NZ_V3(FUN_ARGS(T)){
+    set_atomic_none();
+
+    int32_t align_core_idx = get_block_idx();
+
+    int64_t datasize = n_value * loop1_src_stride; // 指令单位：Byte
+    int64_t offset = datasize / sizeof(T);
+    int64_t addr_stride = offset + addr_offset; // 每条指令之间间隔
+    __gm__ T* src = (__gm__ T*)aic_input + (int64_t)(align_core_idx * addr_stride);
+      
+    __cbuf__ T* localL1 = (__cbuf__ T*)get_imm(0);
+
+    // 构造mte2 nd2nz 入参
+    typedef union {
+        struct {
+                uint16_t nd_num;  // [15:0]
+                uint16_t loop2_dst_stride;    // [31:16]
+                uint16_t loop3_dst_stride;    // [47:32]
+                uint16_t loop4_dst_stride;    // [63:48]
+            } fields;
+        uint64_t value;
+    } mte2_nz_para_t;
+
+    // 使用示例
+    mte2_nz_para_t nd2nz_para;
+    nd2nz_para.fields.nd_num = nd_num;
+    nd2nz_para.fields.loop2_dst_stride = loop2_dst_stride;
+    nd2nz_para.fields.loop3_dst_stride = loop3_dst_stride;
+    nd2nz_para.fields.loop4_dst_stride = loop4_dst_stride;
+    set_mte2_nz_para(nd2nz_para.value);
+
+    for (int repeat_test = 0; repeat_test < intrinsicRepeatTimes; ++repeat_test) {
+        copy_gm_to_cbuf_multi_nd2nz(
+            localL1, // __cbuf__ half *dst_addr
+            src, // __gm__ half *src_addr
+            0, // uint8_t sid
+            loop1_src_stride, // uint64_t loop1_src_stride
+            l2_cache_ctrl_mode, // uint8_t l2_cache_ctrl_mode
+            n_value, // uint16_t n_value
+            d_value, // int32_t d_value
+            loop4_src_stride, // uint64_t loop4_src_stride
+            smallc0_en // bool smallc0_en
+        );
+
+        src = (__gm__ T*)src + (int64_t)(blockDim * addr_stride);
+    }
+    pipe_barrier(PIPE_ALL);
+}
+
+#elif __DAV_C310_VEC__
+
+template<typename T>
+__attribute__((always_inline)) inline __aicore__ void overhead_test_aiv(FUN_ARGS(T)){
+    volatile int32_t t_1 = burst_num_L1;
+    volatile int32_t t_2 = burst_len_L1;
+    volatile int32_t t_3 = left_padding_count_L1;
+    volatile int32_t t_4 = right_padding_count_L1;
+    volatile int32_t t_5 = data_select_bit_L1;
+    volatile int32_t t_6 = l2_cache_ctl_UB;
+    volatile int32_t t_7 = burst_src_stride_L1;
+    volatile int32_t t_8 = l2_cache_ctrl_mode;
+    volatile int32_t t_10 = n_value;
+    volatile int32_t t_11 = d_value;
+    volatile int32_t t_12 = loop4_src_stride;
+    volatile int32_t t_13 = smallc0_en;
+    volatile int32_t t_14 = loop3_src_stride_FIXP;
+    volatile int32_t t_15 = loop3_invalid_para_FIXP;
+    volatile int32_t t_16 = loop3_dst_stride_FIXP;
+    volatile int32_t t_17 = n_size;
+    volatile int32_t t_18 = m_size;
+    volatile int32_t t_19 = loop_dst_stride;
+    volatile int32_t t_20 = left_padding_count_UB;
+}
+
+template<typename T>
+__attribute__((always_inline)) inline __aicore__ void GM_TO_UB(FUN_ARGS(T)){
+    set_atomic_none();
+
+    int32_t core_idx = get_block_idx() * get_subblockdim() + get_subblockid();
+    int32_t subcore_idx = get_subblockid();
+
+    if (subcore_idx == 0) {
+        return;
+    }
+
+    int64_t datasize = burst_num_UB * burst_len_UB; // 指令单位：Byte
+    int64_t offset = datasize / sizeof(T); // 偏移 单位:element
+    int64_t addr_stride = offset + addr_offset; // 添加额外偏移后每条指令从首地址开始的偏移
+    int64_t total_offset = addr_stride * intrinsicRepeatTimes; // 每个核的总偏移量
+    /*
+    if (addr_stride < 256) {
+        addr_stride = 256; // 保证最小512Byte的偏移
+    }
+    */
+    __gm__ T* src = (__gm__ T*)aiv_input + (int64_t)(core_idx * total_offset); // 每个核分配不同的起始地址
+    __ubuf__ T* localUB = (__ubuf__ T*)get_imm(0);
+    
+    for (int repeat_test = 0; repeat_test < intrinsicRepeatTimes; ++repeat_test) {
+        copy_gm_to_ubuf_align_v2(
+            localUB,  // __ubuf__ half *dst_addr
+            src,  // __gm__ half *src_addr
+            0, // uint8_t sid
+            burst_num_UB, // uint32_t burst_num
+            burst_len_UB, // uint32_t burst_len
+            left_padding_count_UB,  // uint8_t left_padding_count
+            right_padding_count_UB, // uint8_t right_padding_count
+            data_select_bit_UB, // bool data_select_bit
+            l2_cache_ctl_UB, // uint8_t l2_cache_ctl
+            burst_src_stride_UB, // uint64_t burst_src_stride
+            burst_dst_stride_UB // uint32_t burst_dst_stride
+        );
+
+        //src = (__gm__ T*)src + addr_stride;  // 每个核在自己的地址范围内做偏移
+    }
+
+    pipe_barrier(PIPE_ALL);
+}
+
+// AIV: 本地ping-pong 读写 HBM
+template<typename T>
+__attribute__((always_inline)) inline __aicore__ void GM_TO_UB_ping_pong_read_HBM_write_HBM(FUN_ARGS(T))
+{
+    set_atomic_none();
+
+    int32_t core_idx = get_block_idx() * get_subblockdim() + get_subblockid();
+    int32_t subcore_idx = get_subblockid();
+
+    int64_t datasize = burst_num_UB * burst_len_UB; // 指令单位：Byte
+    int64_t offset = datasize / sizeof(T); // 偏移 单位:element
+    int64_t addr_stride = offset + addr_offset; // 添加额外偏移后每条指令从首地址开始的偏移
+    int64_t total_offset = addr_stride * intrinsicRepeatTimes; // 每个核的总偏移量
+
+    __ubuf__ T* localUB_0 = (__ubuf__ T*)get_imm(0);  
+    __ubuf__ T* localUB_1 = (__ubuf__ T*)get_imm(131072);
+
+    __gm__ T* src = (__gm__ T*)aiv_input + (int64_t)(core_idx * total_offset); // 每个核分配不同的起始地址
+    __gm__ T* dst = (__gm__ T*)aiv_output + (int64_t)(core_idx * total_offset); // 每个核分配不同的起始地址
+
+
+    set_flag(PIPE_MTE3, PIPE_MTE2, EVENT_ID0);
+    set_flag(PIPE_MTE3, PIPE_MTE2, EVENT_ID1);
+
+    for (int i = 0; i < intrinsicRepeatTimes; i ++) {
+       event_t eventId = (i & 1) ? EVENT_ID0 : EVENT_ID1;
+       __ubuf__ T* localUB = (i & 1) ? localUB_0 : localUB_1;
+
+       wait_flag(PIPE_MTE3, PIPE_MTE2, eventId);
+
+        // 本地读：GM->UB
+        copy_gm_to_ubuf_align_v2(
+            localUB,  // __ubuf__ half *dst_addr
+            src,  // __gm__ half *src_addr
+            0, // uint8_t sid
+            burst_num_UB, // uint32_t burst_num
+            burst_len_UB, // uint32_t burst_len
+            left_padding_count_UB,  // uint8_t left_padding_count
+            right_padding_count_UB, // uint8_t right_padding_count
+            data_select_bit_UB, // bool data_select_bit
+            l2_cache_ctl_UB, // uint8_t l2_cache_ctl
+            burst_src_stride_UB, // uint64_t burst_src_stride
+            burst_dst_stride_UB // uint32_t burst_dst_stride
+        );
+        
+        set_flag(PIPE_MTE2, PIPE_MTE3, eventId);
+        wait_flag(PIPE_MTE2, PIPE_MTE3, eventId);
+
+        // 本地写：UB->GM
+        copy_ubuf_to_gm_align_v2(
+            dst, // __gm__ void *dst_addr
+            localUB, // __ubuf__ void *src_addr
+            0, // uint8_t sid
+            burst_num_UB, // uint32_t burst_num
+            burst_len_UB, // uint32_t burst_len
+            l2_cache_ctl_UB, // uint8_t l2_cache_ctl
+            burst_dst_stride_UB, // uint64_t burst_dst_stride
+            burst_src_stride_UB // uint32_t burst_src_stride
+        );
+        
+        set_flag(PIPE_MTE3, PIPE_MTE2, eventId);
+        
+        src = (__gm__ T*)src + addr_stride;
+        dst = (__gm__ T*)dst + addr_stride;
+    }
+
+    wait_flag(PIPE_MTE3, PIPE_MTE2, EVENT_ID0); // MTE2等MTE3
+    wait_flag(PIPE_MTE3, PIPE_MTE2, EVENT_ID1); // MTE2等MTE3
+
+    pipe_barrier(PIPE_ALL);
+}
+
+// AIV: 本地ping-pong 读写
+template<typename T>
+__attribute__((always_inline)) inline __aicore__ void GM_TO_UB_ping_pong_read_HBM_write_Cache(FUN_ARGS(T))
+{
+    set_atomic_none();
+
+    int32_t core_idx = get_block_idx() * get_subblockdim() + get_subblockid();
+    int32_t subcore_idx = get_subblockid();
+
+    int64_t datasize = burst_num_UB * burst_len_UB; // 指令单位：Byte
+    int64_t offset = datasize / sizeof(T); // 偏移 单位:element
+    int64_t addr_stride = offset + addr_offset; // 添加额外偏移后每条指令从首地址开始的偏移
+    int64_t total_offset = addr_stride * intrinsicRepeatTimes; // 每个核的总偏移量
+
+    __ubuf__ T* localUB_0 = (__ubuf__ T*)get_imm(0);  
+    __ubuf__ T* localUB_1 = (__ubuf__ T*)get_imm(131072);
+
+    __gm__ T* src = (__gm__ T*)aiv_input + (int64_t)(core_idx * total_offset); // 每个核分配不同的起始地址
+    
+    __gm__ T* dst_0 = (__gm__ T*)aiv_output + (int64_t)(core_idx * addr_stride); // 每个核分配不同的起始地址
+    __gm__ T* dst_1 = (__gm__ T*)aiv_output + (int64_t)(blockDim * addr_stride) + (int64_t)(core_idx * addr_stride); // 每个核分配不同的起始地址
+
+
+    set_flag(PIPE_MTE3, PIPE_MTE2, EVENT_ID0);
+    set_flag(PIPE_MTE3, PIPE_MTE2, EVENT_ID1);
+
+    for (int i = 0; i < intrinsicRepeatTimes; i ++) {
+       event_t eventId = (i & 1) ? EVENT_ID0 : EVENT_ID1;
+       __ubuf__ T* localUB = (i & 1) ? localUB_0 : localUB_1;
+       __gm__ T* dst = (i & 1) ? dst_0 : dst_1;
+
+       wait_flag(PIPE_MTE3, PIPE_MTE2, eventId);
+
+        // 本地读：GM->UB
+        copy_gm_to_ubuf_align_v2(
+            localUB,  // __ubuf__ half *dst_addr
+            src,  // __gm__ half *src_addr
+            0, // uint8_t sid
+            burst_num_UB, // uint32_t burst_num
+            burst_len_UB, // uint32_t burst_len
+            left_padding_count_UB,  // uint8_t left_padding_count
+            right_padding_count_UB, // uint8_t right_padding_count
+            data_select_bit_UB, // bool data_select_bit
+            l2_cache_ctl_UB, // uint8_t l2_cache_ctl
+            burst_src_stride_UB, // uint64_t burst_src_stride
+            burst_dst_stride_UB // uint32_t burst_dst_stride
+        );
+        
+        set_flag(PIPE_MTE2, PIPE_MTE3, eventId);
+        wait_flag(PIPE_MTE2, PIPE_MTE3, eventId);
+
+        // 本地写：UB->GM
+        copy_ubuf_to_gm_align_v2(
+            dst, // __gm__ void *dst_addr
+            localUB, // __ubuf__ void *src_addr
+            0, // uint8_t sid
+            burst_num_UB, // uint32_t burst_num
+            burst_len_UB, // uint32_t burst_len
+            l2_cache_ctl_UB, // uint8_t l2_cache_ctl
+            burst_dst_stride_UB, // uint64_t burst_dst_stride
+            burst_src_stride_UB // uint32_t burst_src_stride
+        );
+        
+        set_flag(PIPE_MTE3, PIPE_MTE2, eventId);
+        
+        src = (__gm__ T*)src + addr_stride;
+        //dst = (__gm__ T*)dst + addr_stride;
+    }
+
+    wait_flag(PIPE_MTE3, PIPE_MTE2, EVENT_ID0); // MTE2等MTE3
+    wait_flag(PIPE_MTE3, PIPE_MTE2, EVENT_ID1); // MTE2等MTE3
+
+    pipe_barrier(PIPE_ALL);
+}
+
+// AIV: 本地ping-pong 读写 L2
+template<typename T>
+__attribute__((always_inline)) inline __aicore__ void GM_TO_UB_ping_pong_read_L2_write_L2(FUN_ARGS(T))
+{
+    set_atomic_none();
+
+    int32_t core_idx = get_block_idx() * get_subblockdim() + get_subblockid();
+    int32_t subcore_idx = get_subblockid();
+
+    int64_t datasize = burst_num_UB * burst_len_UB; // 指令单位：Byte
+    int64_t offset = datasize / sizeof(T); // 偏移 单位:element
+    int64_t addr_stride = offset + addr_offset; // 添加额外偏移后每条指令从首地址开始的偏移
+
+    __ubuf__ T* localUB_0 = (__ubuf__ T*)get_imm(0);  
+    __ubuf__ T* localUB_1 = (__ubuf__ T*)get_imm(131072);
+
+    __gm__ T* src_0 = (__gm__ T*)aiv_input + (int64_t)(core_idx * addr_stride); // 每个核分配不同的起始地址
+    __gm__ T* src_1 = (__gm__ T*)aiv_input + (int64_t)(blockDim * addr_stride) + (int64_t)(core_idx * addr_stride); // 每个核分配不同的起始地址
+
+    __gm__ T* dst_0 = (__gm__ T*)aiv_output + (int64_t)(core_idx * addr_stride); // 每个核分配不同的起始地址
+    __gm__ T* dst_1 = (__gm__ T*)aiv_output + (int64_t)(blockDim * addr_stride) + (int64_t)(core_idx * addr_stride); // 每个核分配不同的起始地址
+
+    set_flag(PIPE_MTE3, PIPE_MTE2, EVENT_ID0);
+    set_flag(PIPE_MTE3, PIPE_MTE2, EVENT_ID1);
+
+    for (int i = 0; i < intrinsicRepeatTimes; i ++) {
+       event_t eventId = (i & 1) ? EVENT_ID0 : EVENT_ID1;
+       __ubuf__ T* localUB = (i & 1) ? localUB_0 : localUB_1;
+       __gm__ T* src = (i & 1) ? src_0 : src_1;
+       __gm__ T* dst = (i & 1) ? dst_0 : dst_1;
+
+       wait_flag(PIPE_MTE3, PIPE_MTE2, eventId);
+
+        // 本地读：GM->UB
+        copy_gm_to_ubuf_align_v2(
+            localUB,  // __ubuf__ half *dst_addr
+            src,  // __gm__ half *src_addr
+            0, // uint8_t sid
+            burst_num_UB, // uint32_t burst_num
+            burst_len_UB, // uint32_t burst_len
+            left_padding_count_UB,  // uint8_t left_padding_count
+            right_padding_count_UB, // uint8_t right_padding_count
+            data_select_bit_UB, // bool data_select_bit
+            l2_cache_ctl_UB, // uint8_t l2_cache_ctl
+            burst_src_stride_UB, // uint64_t burst_src_stride
+            burst_dst_stride_UB // uint32_t burst_dst_stride
+        );
+        
+        set_flag(PIPE_MTE2, PIPE_MTE3, eventId);
+        wait_flag(PIPE_MTE2, PIPE_MTE3, eventId);
+
+        // 本地写：UB->GM
+        copy_ubuf_to_gm_align_v2(
+            dst, // __gm__ void *dst_addr
+            localUB, // __ubuf__ void *src_addr
+            0, // uint8_t sid
+            burst_num_UB, // uint32_t burst_num
+            burst_len_UB, // uint32_t burst_len
+            l2_cache_ctl_UB, // uint8_t l2_cache_ctl
+            burst_dst_stride_UB, // uint64_t burst_dst_stride
+            burst_src_stride_UB // uint32_t burst_src_stride
+        );
+        
+        set_flag(PIPE_MTE3, PIPE_MTE2, eventId);
+        
+        //src = (__gm__ T*)src + addr_stride;
+        //dst = (__gm__ T*)dst + addr_stride;
+    }
+
+    wait_flag(PIPE_MTE3, PIPE_MTE2, EVENT_ID0); // MTE2等MTE3
+    wait_flag(PIPE_MTE3, PIPE_MTE2, EVENT_ID1); // MTE2等MTE3
+
+    pipe_barrier(PIPE_ALL);
+}
+
+
+// AIV: 本地ping-pong 只读 HBM
+template<typename T>
+__attribute__((always_inline)) inline __aicore__ void GM_TO_UB_ping_pong_read(FUN_ARGS(T))
+{
+    set_atomic_none();
+
+    int32_t core_idx = get_block_idx() * get_subblockdim() + get_subblockid();
+    int32_t subcore_idx = get_subblockid();
+
+    int64_t datasize = burst_num_UB * burst_len_UB; // 指令单位：Byte
+    int64_t offset = datasize / sizeof(T); // 偏移 单位:element
+    int64_t addr_stride = offset + addr_offset; // 添加额外偏移后每条指令从首地址开始的偏移
+    int64_t total_offset = addr_stride * intrinsicRepeatTimes; // 每个核的总偏移量
+
+    __ubuf__ T* localUB_0 = (__ubuf__ T*)get_imm(0);  
+    __ubuf__ T* localUB_1 = (__ubuf__ T*)get_imm(131072);
+
+    __gm__ T* src = (__gm__ T*)aiv_input + (int64_t)(core_idx * total_offset); // 每个核分配不同的起始地址
+
+    set_flag(PIPE_MTE3, PIPE_MTE2, EVENT_ID0);
+    set_flag(PIPE_MTE3, PIPE_MTE2, EVENT_ID1);
+
+    for (int i = 0; i < intrinsicRepeatTimes; i ++) {
+       event_t eventId = (i & 1) ? EVENT_ID0 : EVENT_ID1;
+       __ubuf__ T* localUB = (i & 1) ? localUB_0 : localUB_1;
+       wait_flag(PIPE_MTE3, PIPE_MTE2, eventId);
+
+        // 本地读：GM->UB
+        copy_gm_to_ubuf_align_v2(
+            localUB,  // __ubuf__ half *dst_addr
+            src,  // __gm__ half *src_addr
+            0, // uint8_t sid
+            burst_num_UB, // uint32_t burst_num
+            burst_len_UB, // uint32_t burst_len
+            left_padding_count_UB,  // uint8_t left_padding_count
+            right_padding_count_UB, // uint8_t right_padding_count
+            data_select_bit_UB, // bool data_select_bit
+            l2_cache_ctl_UB, // uint8_t l2_cache_ctl
+            burst_src_stride_UB, // uint64_t burst_src_stride
+            burst_dst_stride_UB // uint32_t burst_dst_stride
+        );
+        
+        set_flag(PIPE_MTE2, PIPE_MTE3, eventId);
+        wait_flag(PIPE_MTE2, PIPE_MTE3, eventId);
+
+        // 这里应该有写操作，但是这个case只测试ping-pong场景下读的性能 
+        
+        set_flag(PIPE_MTE3, PIPE_MTE2, eventId);
+        
+        src = (__gm__ T*)src + addr_stride;
+    }
+
+    wait_flag(PIPE_MTE3, PIPE_MTE2, EVENT_ID0); // MTE2等MTE3
+    wait_flag(PIPE_MTE3, PIPE_MTE2, EVENT_ID1); // MTE2等MTE3
+
+    pipe_barrier(PIPE_ALL);
+}
+
+// AIV: 本地ping-pong 只读 L2
+template<typename T>
+__attribute__((always_inline)) inline __aicore__ void GM_TO_UB_ping_pong_read_L2(FUN_ARGS(T))
+{
+    set_atomic_none();
+
+    int32_t core_idx = get_block_idx() * get_subblockdim() + get_subblockid();
+    int32_t subcore_idx = get_subblockid();
+
+    int64_t datasize = burst_num_UB * burst_len_UB; // 指令单位：Byte
+    int64_t offset = datasize / sizeof(T); // 偏移 单位:element
+    int64_t addr_stride = offset + addr_offset; // 添加额外偏移后每条指令从首地址开始的偏移
+
+    __ubuf__ T* localUB_0 = (__ubuf__ T*)get_imm(0);  
+    __ubuf__ T* localUB_1 = (__ubuf__ T*)get_imm(131072);
+
+    __gm__ T* src_0 = (__gm__ T*)aiv_input + (int64_t)(core_idx * addr_stride); // 每个核分配不同的起始地址
+    __gm__ T* src_1 = (__gm__ T*)aiv_input + (int64_t)(blockDim * addr_stride) + (int64_t)(core_idx * addr_stride); // 每个核分配不同的起始地址
+
+    set_flag(PIPE_MTE3, PIPE_MTE2, EVENT_ID0);
+    set_flag(PIPE_MTE3, PIPE_MTE2, EVENT_ID1);
+
+    for (int i = 0; i < intrinsicRepeatTimes; i ++) {
+       event_t eventId = (i & 1) ? EVENT_ID0 : EVENT_ID1;
+       __ubuf__ T* localUB = (i & 1) ? localUB_0 : localUB_1;
+       __gm__ T* src = (i & 1) ? src_0 : src_1;
+
+       wait_flag(PIPE_MTE3, PIPE_MTE2, eventId);
+
+        // 本地读：GM->UB
+        copy_gm_to_ubuf_align_v2(
+            localUB,  // __ubuf__ half *dst_addr
+            src,  // __gm__ half *src_addr
+            0, // uint8_t sid
+            burst_num_UB, // uint32_t burst_num
+            burst_len_UB, // uint32_t burst_len
+            left_padding_count_UB,  // uint8_t left_padding_count
+            right_padding_count_UB, // uint8_t right_padding_count
+            data_select_bit_UB, // bool data_select_bit
+            l2_cache_ctl_UB, // uint8_t l2_cache_ctl
+            burst_src_stride_UB, // uint64_t burst_src_stride
+            burst_dst_stride_UB // uint32_t burst_dst_stride
+        );
+        
+        set_flag(PIPE_MTE2, PIPE_MTE3, eventId);
+        wait_flag(PIPE_MTE2, PIPE_MTE3, eventId);
+
+        // 这里应该有写操作，但是这个case只测试ping-pong场景下读的性能 
+        
+        set_flag(PIPE_MTE3, PIPE_MTE2, eventId);
+    }
+
+    wait_flag(PIPE_MTE3, PIPE_MTE2, EVENT_ID0); // MTE2等MTE3
+    wait_flag(PIPE_MTE3, PIPE_MTE2, EVENT_ID1); // MTE2等MTE3
+
+    pipe_barrier(PIPE_ALL);
+}
+
+// AIV: 本地ping-pong 只写
+template<typename T>
+__attribute__((always_inline)) inline __aicore__ void GM_TO_UB_ping_pong_write(FUN_ARGS(T))
+{
+    set_atomic_none();
+
+    int32_t core_idx = get_block_idx() * get_subblockdim() + get_subblockid();
+    int32_t subcore_idx = get_subblockid();
+
+    int64_t datasize = burst_num_UB * burst_len_UB; // 指令单位：Byte
+    int64_t offset = datasize / sizeof(T); // 偏移 单位:element
+    int64_t addr_stride = offset + addr_offset; // 添加额外偏移后每条指令从首地址开始的偏移
+    int64_t total_offset = addr_stride * intrinsicRepeatTimes; // 每个核的总偏移量
+
+    __ubuf__ T* localUB_0 = (__ubuf__ T*)get_imm(0);  
+    __ubuf__ T* localUB_1 = (__ubuf__ T*)get_imm(131072);
+
+    __gm__ T* dst = (__gm__ T*)aiv_output + (int64_t)(core_idx * total_offset); // 每个核分配不同的起始地址
+
+    set_flag(PIPE_MTE3, PIPE_MTE2, EVENT_ID0);
+    set_flag(PIPE_MTE3, PIPE_MTE2, EVENT_ID1);
+
+    for (int i = 0; i < intrinsicRepeatTimes; i ++) {
+       event_t eventId = (i & 1) ? EVENT_ID0 : EVENT_ID1;
+       __ubuf__ T* localUB = (i & 1) ? localUB_0 : localUB_1;
+       wait_flag(PIPE_MTE3, PIPE_MTE2, eventId);
+
+        // 这里应该有读操作，但是这个case只测试ping-pong场景下写的性能 
+
+        set_flag(PIPE_MTE2, PIPE_MTE3, eventId);
+        wait_flag(PIPE_MTE2, PIPE_MTE3, eventId);
+
+        // 本地写：UB->GM
+        copy_ubuf_to_gm_align_v2(
+            dst, // __gm__ void *dst_addr
+            localUB, // __ubuf__ void *src_addr
+            0, // uint8_t sid
+            burst_num_UB, // uint32_t burst_num
+            burst_len_UB, // uint32_t burst_len
+            l2_cache_ctl_UB, // uint8_t l2_cache_ctl
+            burst_dst_stride_UB, // uint64_t burst_dst_stride
+            burst_src_stride_UB // uint32_t burst_src_stride
+        );
+        
+        set_flag(PIPE_MTE3, PIPE_MTE2, eventId);
+
+        dst = (__gm__ T*)dst + addr_stride;
+    }
+
+    wait_flag(PIPE_MTE3, PIPE_MTE2, EVENT_ID0); // MTE2等MTE3
+    wait_flag(PIPE_MTE3, PIPE_MTE2, EVENT_ID1); // MTE2等MTE3
+
+    pipe_barrier(PIPE_ALL);
+}
+
+// AIV: 本地ping-pong 只写 L2
+template<typename T>
+__attribute__((always_inline)) inline __aicore__ void GM_TO_UB_ping_pong_write_L2(FUN_ARGS(T))
+{
+    set_atomic_none();
+
+    int32_t core_idx = get_block_idx() * get_subblockdim() + get_subblockid();
+    int32_t subcore_idx = get_subblockid();
+
+    int64_t datasize = burst_num_UB * burst_len_UB; // 指令单位：Byte
+    int64_t offset = datasize / sizeof(T); // 偏移 单位:element
+    int64_t addr_stride = offset + addr_offset; // 添加额外偏移后每条指令从首地址开始的偏移
+
+    __ubuf__ T* localUB_0 = (__ubuf__ T*)get_imm(0);  
+    __ubuf__ T* localUB_1 = (__ubuf__ T*)get_imm(131072);
+
+    __gm__ T* dst_0 = (__gm__ T*)aiv_output + (int64_t)(core_idx * addr_stride); // 每个核分配不同的起始地址
+    __gm__ T* dst_1 = (__gm__ T*)aiv_output + (int64_t)(blockDim * addr_stride) + (int64_t)(core_idx * addr_stride); // 每个核分配不同的起始地址
+
+    set_flag(PIPE_MTE3, PIPE_MTE2, EVENT_ID0);
+    set_flag(PIPE_MTE3, PIPE_MTE2, EVENT_ID1);
+
+    for (int i = 0; i < intrinsicRepeatTimes; i ++) {
+       event_t eventId = (i & 1) ? EVENT_ID0 : EVENT_ID1;
+       __ubuf__ T* localUB = (i & 1) ? localUB_0 : localUB_1;
+       __gm__ T* dst = (i & 1) ? dst_0 : dst_1;
+       wait_flag(PIPE_MTE3, PIPE_MTE2, eventId);
+
+        // 这里应该有读操作，但是这个case只测试ping-pong场景下写的性能 
+
+        set_flag(PIPE_MTE2, PIPE_MTE3, eventId);
+        wait_flag(PIPE_MTE2, PIPE_MTE3, eventId);
+
+        // 本地写：UB->GM
+        copy_ubuf_to_gm_align_v2(
+            dst, // __gm__ void *dst_addr
+            localUB, // __ubuf__ void *src_addr
+            0, // uint8_t sid
+            burst_num_UB, // uint32_t burst_num
+            burst_len_UB, // uint32_t burst_len
+            l2_cache_ctl_UB, // uint8_t l2_cache_ctl
+            burst_dst_stride_UB, // uint64_t burst_dst_stride
+            burst_src_stride_UB // uint32_t burst_src_stride
+        );
+        
+        set_flag(PIPE_MTE3, PIPE_MTE2, eventId);
+    }
+
+    wait_flag(PIPE_MTE3, PIPE_MTE2, EVENT_ID0); // MTE2等MTE3
+    wait_flag(PIPE_MTE3, PIPE_MTE2, EVENT_ID1); // MTE2等MTE3
+
+    pipe_barrier(PIPE_ALL);
+}
+
+
+template<typename T>
+__attribute__((always_inline)) inline __aicore__ void GM_TO_UB_2AIV_compet_same_AICORE(FUN_ARGS(T)){
+    set_atomic_none();
+
+    int32_t core_idx = get_block_idx() * get_subblockdim() + get_subblockid();
+    int32_t subcore_idx = get_subblockid();
+    int32_t phy_coreidx = get_coreid();
+    
+    // 处于同一个AICORE中的两个AIV
+    if (phy_coreidx != 72 && phy_coreidx != 73) {
+        return; // 非 72, 73 的核心直接返回
+    }
+
+    int64_t datasize = burst_num_UB * burst_len_UB; // 指令单位：Byte
+    int64_t offset = datasize / sizeof(T); // 偏移 单位:element
+    int64_t addr_stride = offset + addr_offset; // 添加额外偏移后每条指令从首地址开始的偏移
+    int64_t total_offset = addr_stride * intrinsicRepeatTimes; // 每个核的总偏移量
+
+    __gm__ T* src = (__gm__ T*)aiv_input + (int64_t)(subcore_idx * total_offset); // 本测试就2个AIV工作
+    __ubuf__ T* localUB = (__ubuf__ T*)get_imm(0);
+    
+    for (int repeat_test = 0; repeat_test < intrinsicRepeatTimes; ++repeat_test) {
+        copy_gm_to_ubuf_align_v2(
+            localUB,  // __ubuf__ half *dst_addr
+            src,  // __gm__ half *src_addr
+            0, // uint8_t sid
+            burst_num_UB, // uint32_t burst_num
+            burst_len_UB, // uint32_t burst_len
+            left_padding_count_UB,  // uint8_t left_padding_count
+            right_padding_count_UB, // uint8_t right_padding_count
+            data_select_bit_UB, // bool data_select_bit
+            l2_cache_ctl_UB, // uint8_t l2_cache_ctl
+            burst_src_stride_UB, // uint64_t burst_src_stride
+            burst_dst_stride_UB // uint32_t burst_dst_stride
+        );
+
+        src = (__gm__ T*)src + addr_stride;  // 每个核在自己的地址范围内做偏移
+    }
+
+    pipe_barrier(PIPE_ALL);
+}
+
+template<typename T>
+__attribute__((always_inline)) inline __aicore__ void GM_TO_UB_latency(FUN_ARGS(T)){
+    set_atomic_none();
+
+    int32_t core_idx = get_block_idx() * get_subblockdim() + get_subblockid();
+    
+    int32_t subcore_idx = get_subblockid();
+    /*
+    if (subcore_idx == 0) {
+        return;
+    }
+    */
+    int64_t datasize = burst_num_UB * burst_len_UB; // 指令单位：Byte
+    int64_t offset = datasize / sizeof(T); // 偏移 单位:element
+    int64_t addr_stride = offset + addr_offset; // 添加额外偏移后每条指令从首地址开始的偏移
+    int64_t total_offset = addr_stride * intrinsicRepeatTimes; // 每个核的总偏移量
+    /*
+    if (addr_stride < 64) {
+        addr_stride = 64; // 保证最小512Byte的偏移
+    }
+    */
+    __gm__ T* src = (__gm__ T*)aiv_input + (int64_t)(core_idx * total_offset); // 每个核分配不同的起始地址
+    __ubuf__ T* localUB = (__ubuf__ T*)get_imm(0);
+    
+    for (int repeat_test = 0; repeat_test < intrinsicRepeatTimes; ++repeat_test) {
+        copy_gm_to_ubuf_align_v2(
+            localUB,  // __ubuf__ half *dst_addr
+            src,  // __gm__ half *src_addr
+            0, // uint8_t sid
+            burst_num_UB, // uint32_t burst_num
+            burst_len_UB, // uint32_t burst_len
+            left_padding_count_UB,  // uint8_t left_padding_count
+            right_padding_count_UB, // uint8_t right_padding_count
+            data_select_bit_UB, // bool data_select_bit
+            l2_cache_ctl_UB, // uint8_t l2_cache_ctl
+            burst_src_stride_UB, // uint64_t burst_src_stride
+            burst_dst_stride_UB // uint32_t burst_dst_stride
+        );
+
+        src = (__gm__ T*)src + addr_stride;  // 每个核在自己的地址范围内做偏移
+        if (repeat_test % 8 == 0) {
+            pipe_barrier(PIPE_ALL);
+        }
+    }
+
+    pipe_barrier(PIPE_ALL);
+}
+
+template<typename T>
+__attribute__((always_inline)) inline __aicore__ void UB_TO_GM(FUN_ARGS(T)){
+    set_atomic_none();
+
+    int32_t core_idx = get_block_idx() * get_subblockdim() + get_subblockid();
+
+    int64_t datasize = burst_num_UB * burst_len_UB; // 指令单位：Byte
+    int64_t offset = datasize / sizeof(T); // 偏移 单位:element
+    int64_t addr_stride = offset + addr_offset; // 添加额外偏移后每条指令从首地址开始的偏移
+    int64_t total_offset = addr_stride * intrinsicRepeatTimes; // 每个核的总偏移量
+    
+    __gm__ T* dst = (__gm__ T*)aiv_output + (int64_t)(core_idx * total_offset); // 每个核分配不同的起始地址
+    __ubuf__ T* localUB = (__ubuf__ T*)get_imm(0);
+    
+    for (int repeat_test = 0; repeat_test < intrinsicRepeatTimes; ++repeat_test) {
+        copy_ubuf_to_gm_align_v2(
+            dst, // __gm__ void *dst_addr
+            localUB, // __ubuf__ void *src_addr
+            0, // uint8_t sid
+            burst_num_UB, // uint32_t burst_num
+            burst_len_UB, // uint32_t burst_len
+            l2_cache_ctl_UB, // uint8_t l2_cache_ctl
+            burst_dst_stride_UB, // uint64_t burst_dst_stride
+            burst_src_stride_UB // uint32_t burst_src_stride
+        );
+
+        dst = (__gm__ T*)dst + addr_stride;
+    }
+
+    pipe_barrier(PIPE_ALL);
+}
+
+template<typename T>
+__attribute__((always_inline)) inline __aicore__ void UB_TO_GM_latency(FUN_ARGS(T)){
+    set_atomic_none();
+
+    int32_t core_idx = get_block_idx() * get_subblockdim() + get_subblockid();
+    
+    int32_t sub_block_id = get_subblockid();
+    
+    int64_t datasize = burst_num_UB * burst_len_UB; // 指令单位：Byte
+    int64_t offset = datasize / sizeof(T); // 偏移 单位:element
+    int64_t addr_stride = offset + addr_offset; // 添加额外偏移后每条指令从首地址开始的偏移
+    int64_t total_offset = addr_stride * intrinsicRepeatTimes; // 每个核的总偏移量
+
+    if (addr_stride < 512) {
+        addr_stride = 512; // 保证最小1024Byte的偏移
+    }
+    
+    __gm__ T* dst = (__gm__ T*)aiv_output + (int64_t)(core_idx * total_offset); // 每个核分配不同的起始地址
+    __ubuf__ T* localUB = (__ubuf__ T*)get_imm(0);
+    
+    for (int repeat_test = 0; repeat_test < intrinsicRepeatTimes; ++repeat_test) {
+        copy_ubuf_to_gm_align_v2(
+            dst, // __gm__ void *dst_addr
+            localUB, // __ubuf__ void *src_addr
+            0, // uint8_t sid
+            burst_num_UB, // uint32_t burst_num
+            burst_len_UB, // uint32_t burst_len
+            l2_cache_ctl_UB, // uint8_t l2_cache_ctl
+            burst_dst_stride_UB, // uint64_t burst_dst_stride
+            burst_src_stride_UB // uint32_t burst_src_stride
+        );
+
+        dst = (__gm__ T*)dst + addr_stride;
+
+        pipe_barrier(PIPE_ALL);
+    }
+
+    pipe_barrier(PIPE_ALL);
+}
+
+template<typename T>
+__attribute__((always_inline)) inline __aicore__ void UB_TO_GM_AND_GM_TO_UB(FUN_ARGS(T)){
+    set_atomic_none();
+
+    int32_t core_idx = get_block_idx() * get_subblockdim() + get_subblockid();
+
+    int64_t datasize = burst_num_UB * burst_len_UB; // 指令单位：Byte
+    int64_t offset = datasize / sizeof(T); // 偏移 单位:element
+    int64_t addr_stride = offset + addr_offset; // 添加额外偏移后每条指令从首地址开始的偏移
+    int64_t total_offset = addr_stride * intrinsicRepeatTimes; // 每个核的总偏移量
+    
+    __gm__ T* dst = (__gm__ T*)aiv_output + (int64_t)(core_idx * total_offset); // 每个核分配不同的写地址
+    __gm__ T* src = (__gm__ T*)aiv_input + (int64_t)(core_idx * total_offset); // 每个核分配不同的读地址
+      
+    __ubuf__ T* localUB_read = (__ubuf__ T*)get_imm(0);
+    __ubuf__ T* localUB_write = (__ubuf__ T*)get_imm(131072); // 128KB
+    
+    for (int repeat_test = 0; repeat_test < intrinsicRepeatTimes; ++repeat_test) {
+        // 读
+        copy_gm_to_ubuf_align_v2(
+            localUB_read,  // __ubuf__ half *dst_addr
+            src,  // __gm__ half *src_addr
+            0, // uint8_t sid
+            burst_num_UB, // uint32_t burst_num
+            burst_len_UB, // uint32_t burst_len
+            left_padding_count_UB,  // uint8_t left_padding_count
+            right_padding_count_UB, // uint8_t right_padding_count
+            data_select_bit_UB, // bool data_select_bit
+            l2_cache_ctl_UB, // uint8_t l2_cache_ctl
+            burst_src_stride_UB, // uint64_t burst_src_stride
+            burst_dst_stride_UB // uint32_t burst_dst_stride
+        );
+
+        //src = (__gm__ T*)src + addr_stride;  // 每个核在自己的地址范围内做偏移
+
+        // 写
+        copy_ubuf_to_gm_align_v2(
+            dst, // __gm__ void *dst_addr
+            localUB_write, // __ubuf__ void *src_addr
+            0, // uint8_t sid
+            burst_num_UB, // uint32_t burst_num
+            burst_len_UB, // uint32_t burst_len
+            l2_cache_ctl_UB, // uint8_t l2_cache_ctl
+            burst_dst_stride_UB, // uint64_t burst_dst_stride
+            burst_src_stride_UB // uint32_t burst_src_stride
+        );
+
+        dst = (__gm__ T*)dst + addr_stride;
+    }
+
+    pipe_barrier(PIPE_ALL);
+}
+
+template<typename T>
+__attribute__((always_inline)) inline __aicore__ void GM_TO_UB_stride_access(FUN_ARGS(T)){
+    set_atomic_none();
+
+    int32_t core_idx = get_block_idx() * get_subblockdim() + get_subblockid();
+    int32_t subcore_idx = get_subblockid();
+    /*
+    if (subcore_idx == 0) {
+        return;
+    }
+    */
+    int64_t datasize = burst_num_UB * burst_len_UB; // 指令单位：Byte
+    int64_t addr_stride = (datasize + addr_offset) / sizeof(T); // 偏移 单位:element, addr_offset为额外添加的偏移量
+    int64_t total_offset = addr_stride * intrinsicRepeatTimes; // 每个核的总偏移量
+
+    /*
+    if (addr_stride < 256) {
+        addr_stride = 256; // 保证最小512Byte的偏移
+    }
+    */
+
+    __gm__ T* src = (__gm__ T*)aiv_input + (int64_t)(core_idx * total_offset); // 每个核分配不同的起始地址
+    __ubuf__ T* localUB = (__ubuf__ T*)get_imm(0);
+    
+    for (int repeat_test = 0; repeat_test < intrinsicRepeatTimes; ++repeat_test) {
+        copy_gm_to_ubuf_align_v2(
+            localUB,  // __ubuf__ half *dst_addr
+            src,  // __gm__ half *src_addr
+            0, // uint8_t sid
+            burst_num_UB, // uint32_t burst_num
+            burst_len_UB, // uint32_t burst_len
+            left_padding_count_UB,  // uint8_t left_padding_count
+            right_padding_count_UB, // uint8_t right_padding_count
+            data_select_bit_UB, // bool data_select_bit
+            l2_cache_ctl_UB, // uint8_t l2_cache_ctl
+            burst_src_stride_UB, // uint64_t burst_src_stride
+            burst_dst_stride_UB // uint32_t burst_dst_stride
+        );
+
+        src = (__gm__ T*)src + addr_stride;  // 每个核在自己的地址范围内做偏移
+    }
+
+    pipe_barrier(PIPE_ALL);
+}
+
+
+
+#endif 
+
+#ifdef __DAV_C310_CUBE__
+
+// FUN_ARGS(half)
+
+extern "C" __global__ __aicore__ void microbenchmark_mix_aic(FUN_ARGS(half))
+{
+    //overhead_test_aivoverhead_test_aic<half>(FUN_ARGS_CALL());
+    GM_TO_L1<half>(FUN_ARGS_CALL());
+    //GM_TO_L1_CacheHit<half>(FUN_ARGS_CALL());
+    //GM_TO_L1_latency<half>(FUN_ARGS_CALL());
+    //L0C_TO_GM<half>(FUN_ARGS_CALL());
+    //GM_TO_L1_ND2NZ<half>(FUN_ARGS_CALL());
+    //GM_TO_L1_ND2NZ_CacheHit<half>(FUN_ARGS_CALL());
+    //GM_TO_L1_ND2NZ_latency<half>(FUN_ARGS_CALL());
+    //GM_TO_L1_ND2NZ_V2<half>(FUN_ARGS_CALL());
+    //GM_TO_L1_AND_L0C_TO_GM<half>(FUN_ARGS_CALL());
+    return;
+}
+
+#elif __DAV_C310_VEC__
+
+extern "C" __global__ __aicore__ void microbenchmark_mix_aiv(FUN_ARGS(half))
+{
+    //overhead_test_aiv<half>(FUN_ARGS_CALL());
+    //GM_TO_UB<half>(FUN_ARGS_CALL());
+    //GM_TO_UB_ping_pong_read_HBM_write_HBM<half>(FUN_ARGS_CALL());
+    //GM_TO_UB_ping_pong_read_HBM_write_Cache<half>(FUN_ARGS_CALL());
+    //GM_TO_UB_ping_pong_read_L2_write_L2<half>(FUN_ARGS_CALL());
+    //GM_TO_UB_ping_pong_write<half>(FUN_ARGS_CALL());
+    //GM_TO_UB_ping_pong_write_L2<half>(FUN_ARGS_CALL());
+    //GM_TO_UB_ping_pong_read<half>(FUN_ARGS_CALL());
+    //GM_TO_UB_ping_pong_read_L2<half>(FUN_ARGS_CALL());
+    //GM_TO_UB_2AIV_compet_same_AICORE<half>(FUN_ARGS_CALL());
+    //GM_TO_UB_2AIV_compet_V2<half>(FUN_ARGS_CALL());
+    //GM_TO_UB_stride_access<half>(FUN_ARGS_CALL());
+    //GM_TO_UB_latency<half>(FUN_ARGS_CALL());
+    //UB_TO_GM<half>(FUN_ARGS_CALL());
+    //UB_TO_GM_AND_GM_TO_UB<half>(FUN_ARGS_CALL());
+    //UB_TO_GM_latency<half>(FUN_ARGS_CALL());
+    return;
+}
+
+#endif
+
+

@@ -1,0 +1,9 @@
+{
+  "device_id": 0,
+  "row_num": 4096,
+  "col_num": 5120,
+  "block_num": 64,
+  "ub_reuse":1,
+  "input_location":"hbm",
+  "test_mode":"test"
+}

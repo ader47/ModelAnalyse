@@ -1,0 +1,20 @@
+# 忽略根目录下的 build/ 整个文件夹（包括所有子文件和子目录）
+build/
+.vscode/
+.codemate/
+# 忽略根目录下的 output/ 文件夹
+*output*/
+input/
+op/
+wrapper/
+__pycache__/
+data/
+prof_ca/
+tmp/
+
+*.log
+*.tmpbuild/
+*.log
+.codemate
+A5/Cube/include/launch_map.h
+*perf*/

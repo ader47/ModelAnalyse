@@ -1,0 +1,10 @@
+{
+    "device_id": 0,
+    "row_num": 4224,
+    "col_num": 5120,
+    "dim3_len": 128,
+    "block_num": 64,
+    "input_location":"l2",
+    "test_mode":"test",
+    "ub_reuse":0
+  }

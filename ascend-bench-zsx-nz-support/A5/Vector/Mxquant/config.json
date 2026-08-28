@@ -1,0 +1,11 @@
+{
+    "device_id":0,
+    "row_num": 16384,
+    "col_num": 2048,
+    "block_num": 64,
+    "input_dtype":"bfloat16_t",
+    "output_dtype":"float8_e4m3_t",
+    "quant_type":"0",
+    "test_mode":"test",
+    "input_location":"hbm"
+  }
